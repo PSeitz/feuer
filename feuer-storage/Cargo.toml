@@ -10,7 +10,11 @@ keywords.workspace = true
 authors.workspace = true
 license.workspace = true
 readme.workspace = true
-exclude.workspace = true
+include.workspace = true
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]
 
 [[bench]]
 name = "read_trace"

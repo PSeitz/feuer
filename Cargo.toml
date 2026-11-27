@@ -10,24 +10,25 @@ members = [
 ]
 
 [workspace.package]
-version = "0.23.0-dev"
+version = "0.1.0"
 edition = "2024"
 rust-version = "1.91.0"
 repository = "https://github.com/PSeitz/feuer"
-homepage = "https://github.com/PSeitz/feuer"
+homepage = "https://feuer-rs.github.io/"
 keywords = ["cache", "object", "storage"]
-authors = ["Feuer Project Authors"]
+authors = ["Pascal Seitz <pascal.seitz@gmail.com>"]
 license = "MIT"
 readme = "README.md"
-exclude = []
+include = ["src/**/*"]
 
 [workspace.dependencies]
 bytes = "1"
 bytesize = "2.7"
 clap = { version = "4", features = ["derive"] }
-feuer-historian = { version = "0.23.0-dev", path = "feuer-historian" }
-feuer-memory = { version = "0.23.0-dev", path = "feuer-memory" }
-feuer-utils = { version = "0.23.0-dev", path = "feuer-utils" }
+feuer-historian = { version = "0.1.0", path = "feuer-historian" }
+feuer-memory = { version = "0.1.0", path = "feuer-memory" }
+feuer-storage = { version = "0.1.0", path = "feuer-storage" }
+feuer-utils = { version = "0.1.0", path = "feuer-utils" }
 fs4 = { version = "0.13", default-features = false }
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
 getrandom = "0.4"

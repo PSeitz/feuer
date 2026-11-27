@@ -10,7 +10,11 @@ keywords.workspace = true
 authors.workspace = true
 license.workspace = true
 readme.workspace = true
-exclude.workspace = true
+include.workspace = true
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]
 
 [features]
 default = ["disk"]
@@ -31,7 +35,7 @@ thiserror = { workspace = true }
 tokio = { workspace = true, features = ["rt", "sync"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
-feuer-storage = { path = "../feuer-storage", optional = true }
+feuer-storage = { workspace = true, optional = true }
 
 [dev-dependencies]
 mixtrics = { workspace = true, features = ["prometheus"] }
