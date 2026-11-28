@@ -2,7 +2,7 @@
 
 ![Feuer — cost-aware tiered cache, with a flaming horse logo](https://raw.githubusercontent.com/PSeitz/feuer/main/full_logo.svg?v=cfeda6a)
 
-[Guide](https://feuer-rs.github.io/) · [API reference](https://docs.rs/feuer)
+[Guide](https://feuer-rs.github.io/) · [API reference](https://docs.rs/feuer) · [crates.io](https://crates.io/crates/feuer)
 
 Scared of burning your S3 budget? Feuer will take care of that.
 
@@ -64,7 +64,7 @@ Add to your `Cargo.toml`:
 
 ```toml
 [dependencies]
-feuer = { git = "https://github.com/PSeitz/feuer" }
+feuer = "0.1"
 bytes = "1"
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 ```

@@ -139,7 +139,9 @@
 //! For workload-specific decisions, implement [`RetentionScorer`] and configure each tier
 //! through [`CacheBuilder`].
 
+#![cfg_attr(docsrs, feature(doc_cfg))]
 #![doc(html_logo_url = "https://raw.githubusercontent.com/PSeitz/feuer/main/horse_logo_outline.svg")]
+#![doc(html_favicon_url = "https://raw.githubusercontent.com/PSeitz/feuer/main/horse_logo_outline.svg")]
 
 mod access_trace;
 mod cache;
