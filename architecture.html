@@ -199,10 +199,10 @@
             <div class="content">
               <p><code>DiskCache</code> owns the background-write queue and accepts entries without waiting for queue space. A full or closed queue skips the write while the successful lookup continues.</p>
               <dl><dt>Queued entry limit</dt><dd>512 per cache</dd><dt>Small-entry cutoff</dt><dd>Aligned size &lt;512 KiB</dd><dt>Workers</dt><dd>1</dd><dt>Queued + active payload byte cap</dt><dd>None</dd></dl>
-              <details class="deeper"><summary>Buffering, publication, and cancellation</summary><div>
-                <p>Each queued write carries its payload and key hash. Queued and active writes proceed independently of memory retention. Publication rechecks disk presence under the disk index lock.</p>
-                <p>Writers own reserved chunks while awaiting payload I/O. Canceling a writer can release those chunks while submitted I/O continues. Late writes can cause checksum misses after reuse.</p>
-                <p>Each shard owns an initialized 1-MiB small-entry buffer, shared by all insertion paths and readable before flushing. Payload chunks are reserved at flush time. Metadata positions are taken only at publication. Insufficient metadata capacity discards the whole written payload. Busy or flushing chunks may miss until publication. Full or no-fit chunks and a 60-second periodic timer trigger flushing for all insertion paths. Larger entries write separately. Closing drains queued writes, then discards remaining partial chunks.</p>
+              <details class="deeper"><summary>Small-entry packing, publication, and shutdown</summary><div>
+                <p>SSDs prefer large sequential writes over scattered small ones. Small objects (under 512 KiB after 4-KiB alignment) are packed into a per-shard 1-MiB RAM buffer, which flushes as a single 1-MiB write when it fills up, when the next object does not fit, or after a 60-second timer. Larger objects bypass the buffer and write directly to consecutive whole 1-MiB chunks.</p>
+                <p>Lookups can already serve objects sitting in a shard's RAM buffer without disk I/O (briefly missing only while a chunk is mid-flush before publication). Entries are published into the disk index only after their payload I/O finishes, independently of whether they are still in memory.</p>
+                <p>When a cache closes, the worker drains queued writes and discards any remaining partial buffers. Canceling an in-flight writer can release reserved disk chunks while submitted I/O is still finishing, in which case checksum verification catches any conflicting late write.</p>
               </div></details>
               <a class="source" href="feuer-storage/src/disk_cache/write_queue.rs">feuer-storage/src/disk_cache/write_queue.rs · background writes</a>
             </div>

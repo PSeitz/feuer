@@ -132,7 +132,7 @@
         </summary>
         <div class="system-body">
           <p class="path">Lookup → memory → disk → callback</p>
-          <p><code>get_or_fetch</code>, <code>get_or_fetch_with_disk_fallthrough</code>, and <code>get</code> use this path for immutable objects. Zero disk capacity skips disk and creates no I/O queues. <code>Cache::builder()...open()?</code> is synchronous and accepts <code>.with_metrics(&amp;registry)</code> and <code>.with_io_queues(queues)</code> independently.</p>
+          <p>Memory misses read from disk when disk caching is enabled. Zero disk capacity skips disk and creates no I/O queues.</p>
           <details class="node">
             <summary><span class="node-name">Read path</span><span class="node-meta">foreground · await · optional fallthrough</span></summary>
             <div class="node-body">
@@ -152,7 +152,7 @@
                   <p>A Tokio <code>mpsc::channel(64)</code> reserves waiting-channel capacity with <code>reserve().await</code>. A full channel yields the submitting task rather than blocking its executor thread.</p>
                   <p>Reserved capacity for preparing requests and queued requests share the channel's 64-position limit. The worker has <strong>64 additional active slots</strong>. Channel capacity is freed as soon as the worker receives a request. Callers waiting to reserve are outside these counts and trigger write pacing while waiting.</p>
                   <p class="note">There is no raw-I/O byte budget. A multi-MiB read reserves initial channel capacity before allocating its aligned buffer, then queues disjoint 1-MiB pieces concurrently into that allocation with fresh reservations. Request counts do not cap read-buffer memory.</p>
-                  <p>Startup recovery uses blocking direct I/O across scoped OS threads outside these io_uring queues. Synchronous <code>open()</code> waits for all shard recovery to finish before serving lookups.</p>
+                  <p>Startup recovery reads metadata with blocking direct I/O outside these io_uring queues before the cache begins serving lookups.</p>
                   <details class="source">
                     <summary>Code · async channel reservation</summary>
                     <a class="source-label" href="feuer-storage/src/uring.rs">feuer-storage/src/uring.rs · IoQueueHandle::reserve_channel_capacity</a>
@@ -183,11 +183,11 @@ result_receiver</code></pre>
                 </div>
               </details>
               <details class="node">
-                <summary><span class="node-name">Verification → memory promotion</span><span class="node-meta">whole object · full buffer charge</span></summary>
+                <summary><span class="node-name">Verification → memory promotion</span><span class="node-meta">whole object · zero-copy promotion</span></summary>
                 <div class="node-body">
-                  <p>For a stored entry, the disk cache reads and checksum-verifies the <strong>entire object</strong>, excluding alignment padding and without reading metadata or neighboring entries. Concurrent readers of the same stored entry share its I/O and verification via <code>OnceCell</code>. Hits in unfinished small-entry buffers instead copy the bytes directly without disk I/O.</p>
-                  <p>Readers retain an address, length, and expected checksum, not a disk-region guard. Eviction can release chunks for reuse while a read is outstanding. I/O errors return a miss without removing the entry. A checksum failure removes the indexed entry for that key, even if it was replaced during the read. Misses fall through to the callback. Validation is subject to checksum collisions. A disk hit does not schedule another disk write.</p>
-                  <p class="note">Memory promotion passes through the optional memory admission filter and retains the pooled <code>AlignedBuffer</code>'s backing <code>Bytes</code> without copying, charging its backing capacity to the memory target.</p>
+                  <p>For a persisted entry, the disk cache reads and checksum-verifies the <strong>entire object</strong> without reading metadata or neighboring entries. Concurrent readers for the same object share one disk read and verification through a <code>OnceCell</code>. Hits still sitting in a shard's small-entry RAM buffer return a copy directly without any disk I/O.</p>
+                  <p>Readers carry an address, length, and expected checksum rather than blocking disk reuse. If eviction reuses a chunk while a read is in flight, checksum verification catches the mismatch and turns it into a cache miss so the lookup can fall back to the source callback. I/O errors also become misses without removing the entry, while checksum mismatches remove the indexed entry. A disk hit never schedules another disk write.</p>
+                  <p class="note">Verified bytes pass through the optional memory admission filter and move into the memory cache by reusing the pooled <code>AlignedBuffer</code> without copying, charging its backing capacity against the memory target.</p>
                   <a class="source-label" href="feuer/src/cache.rs">feuer/src/cache.rs · Cache::get_or_fetch</a>
                   <a class="source-label" href="feuer-storage/src/disk_cache.rs">feuer-storage/src/disk_cache.rs · fetch_from_disk</a>
                   <a class="source-label" href="format.md">format.md · Write ordering and reuse</a>
@@ -198,13 +198,13 @@ result_receiver</code></pre>
           <details class="node">
             <summary><span class="node-name">Disk-write queue</span><span class="node-meta">512 entries / cache · skip if full</span></summary>
             <div class="node-body">
-              <p>After a callback fetch (or <code>insert</code>) passes the optional disk admission filter, Feuer attempts to schedule a disk copy. <code>DiskCache</code> owns this queue <strong>above</strong> the raw write-I/O queue.</p>
-              <div class="flow"><span>Payload accepted for disk</span><span class="arrow">→</span><span>try_reserve</span><span class="arrow">→</span><span>Disk-write worker</span></div>
+              <p>After a fetch (or explicit insert) passes the optional disk admission filter, Feuer queues a background disk write. <code>DiskCache</code> owns this queue <strong>above</strong> the raw write-I/O queue so lookups never block on SSD writeback.</p>
+              <div class="flow"><span>Accepted payload</span><span class="arrow">→</span><span>try_reserve</span><span class="arrow">→</span><span>Disk-write worker</span></div>
               <details class="node">
                 <summary><span class="node-name">Skip disk writes when full</span><span class="node-meta">Tokio mpsc</span></summary>
                 <div class="node-body">
-                  <p>Each cache's channel holds up to 512 queued entries. <code>try_reserve()</code> returns immediately. Full or closed queues skip disk writes without failing the successful lookup.</p>
-                  <p class="note">Queued and active payload bytes are tracked, with no byte cap or separate memory-cache charge. The queue can keep a payload alive after its memory entry is evicted.</p>
+                  <p>Each cache's channel holds up to 512 queued entries. <code>try_reserve()</code> returns immediately, so a full or closed queue simply skips the disk write while the lookup succeeds.</p>
+                  <p class="note">Queued and active payload bytes are tracked by metrics, with no separate byte cap or memory-cache charge. The queue can keep a payload alive in RAM briefly even after its memory-cache entry is evicted.</p>
                   <details class="source">
                     <summary>Code · best-effort disk-write admission</summary>
                     <a class="source-label" href="feuer-storage/src/disk_cache/write_queue.rs">feuer-storage/src/disk_cache/write_queue.rs · enqueue_if_space_available (excerpt)</a>
@@ -222,19 +222,19 @@ result_receiver</code></pre>
                 </div>
               </details>
               <details class="node">
-                <summary><span class="node-name">One worker, small-entry chunks</span><span class="node-meta">60-second partial flush</span></summary>
+                <summary><span class="node-name">One worker, small-entry packing</span><span class="node-meta">1-MiB buffers · 60-second flush</span></summary>
                 <div class="node-body">
-                  <p>Entries below 512 KiB aligned size share each shard's initialized 1-MiB small-entry buffer, used by queued writes and explicit batches. Copying releases incoming bytes. Flushing reserves payload chunks. Metadata positions are taken only at publication. Full or no-fit chunks flush immediately. A 60-second periodic timer flushes partial chunks for direct and queued writes. Larger entries write separately. Closing drains queued writes, then discards remaining partial chunks.</p>
-                  <p>Lookups can copy bytes from buffered entries after memory eviction. Busy or flushing chunks may miss until publication. Queued and active writes proceed independently of memory retention. Payloads occupy contiguous aligned disk byte ranges, separate from metadata.</p>
+                  <p>SSDs perform better with large writes than scattered small ones, so each disk shard packs small objects (under 512 KiB after 4-KiB alignment) into a 1-MiB RAM buffer before writing. Larger objects bypass the buffer and write directly to consecutive whole 1-MiB chunks.</p>
+                  <p>A shard's buffer flushes as a single 1-MiB write when it fills up, when the next small object does not fit, or after a 60-second timer. While objects sit in the RAM buffer, lookups can already serve them without disk I/O (briefly missing only while a chunk is mid-flush before publication). When a cache closes, the worker drains queued writes and discards any remaining partial buffers.</p>
                   <a class="source-label" href="feuer-storage/src/disk_cache/write_queue.rs">feuer-storage/src/disk_cache/write_queue.rs · background writes</a>
                   <a class="source-label" href="feuer-storage/src/disk_cache/small_entry_buffer.rs">feuer-storage/src/disk_cache/small_entry_buffer.rs · buffering and timer</a>
                 </div>
               </details>
               <details class="node">
-                <summary><span class="node-name">Publish after payload writes finish</span><span class="node-meta">key presence rechecked</span></summary>
+                <summary><span class="node-name">Publish after payload writes finish</span><span class="node-meta">best-effort metadata persistence</span></summary>
                 <div class="node-body">
-                  <p>Payload writes finish before publication and in-memory metadata updates. Dirty metadata pages write every second, independently, and failed writes are not retried. No <code>fsync</code>, <code>fdatasync</code>, or shutdown metadata flush is issued.</p>
-                  <p>Publication rechecks disk presence independently of memory residency and takes the earliest free metadata slots in recovery scan order. The writer owns reservations while awaiting I/O, and cancellation can release them while submitted writes continue. Written chunks cannot be appended to and become reusable after their last entry is removed, without waiting for readers or metadata writes. Removal clears the in-memory metadata slot and marks its page dirty for rewriting without the record. Old on-disk records can remain until that write succeeds. Late writes to reused chunks can cause checksum misses.</p>
+                  <p>Entries are added to the in-memory disk index only after their payload bytes finish writing to disk. A separate background task persists dirty metadata pages once per second without <code>fsync</code> or shutdown flushes, keeping recovery fast and best-effort rather than crash-durable.</p>
+                  <p>Written payload chunks are immutable. Once every entry in a chunk has been evicted from the index, the chunk immediately returns to the free list without waiting for in-flight readers or metadata writes. If an in-flight read overlaps with a reused chunk, payload checksum verification catches it and turns the read into a miss.</p>
                   <a class="source-label" href="feuer-storage/src/disk_cache/writer.rs">feuer-storage/src/disk_cache/writer.rs · payload then publication</a>
                   <a class="source-label" href="feuer-storage/src/allocation.rs">feuer-storage/src/allocation.rs · hold_chunks_until_payloads_released / release_payload</a>
                 </div>
@@ -242,15 +242,22 @@ result_receiver</code></pre>
             </div>
           </details>
           <details class="node">
-            <summary><span class="node-name">Write-I/O queue</span><span class="node-meta">8 waiting + 8 active</span></summary>
+            <summary><span class="node-name">Write-I/O queue</span><span class="node-meta">8 waiting + 8 active · throttled on read pressure</span></summary>
             <div class="node-body">
-              <p>Same admission and worker machinery as reads, with its own channel, active slots, thread, and ring. All disk-cache shards use the file's queues. Passing clones of <code>IoQueues::new()?</code> or <code>IoQueues::with_config(...)</code> to <code>.with_io_queues(queues)</code> shares one read/write queue set and its limits across files. Omitting it creates dedicated queues.</p>
-              <div class="flow"><span>Payload + metadata writes</span><span class="arrow">→</span><span>reserve().await</span><span class="arrow">→</span><span>Permit send</span><span class="arrow">→</span><span>Write ring</span></div>
+              <p>Same admission and worker machinery as reads, with its own channel, active slots, thread, and ring. All disk-cache shards share these queues, and multiple caches can share one <code>IoQueues</code> instance across files. When reads saturate the read queue, the write worker throttles new writes to protect read latency.</p>
+              <div class="flow"><span>Payload + metadata writes</span><span class="arrow">→</span><span>reserve().await</span><span class="arrow">→</span><span>Read-pressure gate</span><span class="arrow">→</span><span>Write ring</span></div>
+              <details class="node">
+                <summary><span class="node-name">Throttling writes under read pressure</span><span class="node-meta">QD1 · 1 GiB/s · 100 ms hold</span></summary>
+                <div class="node-body">
+                  <p>Heavy background writes compete with foreground reads inside the SSD and spike read tail latency. Whenever reads are waiting for read-channel capacity, the write worker switches from 8 concurrent writes to <strong>one write at a time</strong> and paces submissions at <strong>1 GiB/s</strong> (charging each write's full byte length with no idle burst credit).</p>
+                  <p>The throttle stays active for <strong>100 ms</strong> after the last waiting read clears so bursts of reads stay protected, and restarts if reads back up again. Active writes already submitted finish normally, and pending writes stay in the write channel to apply backpressure upstream. With shared <code>IoQueues</code>, read pressure on any attached cache throttles writes across all of them.</p>
+                  <a class="source-label" href="feuer-storage/src/uring/write_admission.rs">feuer-storage/src/uring/write_admission.rs · WriteRateLimit</a>
+                </div>
+              </details>
               <details class="node">
                 <summary><span class="node-name">Why eight active writes?</span><span class="node-meta">local SSD measurement</span></summary>
                 <div class="node-body">
-                  <p>The current code caps active writes at 8, with a separate 8-request waiting channel. Its comment cites local-SSD measurements: 1-MiB writes saturated at QD8; QD64 added no write-only throughput and increased write p99 from 4.6 to 47 ms, while worsening small-read latency.</p>
-                  <p>While reads wait for channel capacity, new writes wait for active writes to finish and are paced at 1 GiB/s. The restriction remains for 100 ms after the last read stops waiting, then normal admission resumes. A new read wait restarts this hold when it ends. While restricted, the worker rechecks at least every millisecond, subject to thread scheduling. The signal combines all files sharing these queues.</p>
+                  <p>When reads are not backed up, active writes are capped at 8 with a separate 8-request waiting channel. On local NVMe, 1-MiB writes saturated near 1.83 GB/s at QD8. Raising depth to QD64 added no write-only throughput and raised write p99 from 4.6 to 47 ms while worsening small-read latency.</p>
                   <p>This is hardware/workload-specific evidence, not a universal optimal depth or a measurement of the current metadata-write pipeline.</p>
                   <a class="source-label" href="experiments/ssd/uring-20260928/REPORT.md">experiments/ssd/uring-20260928/REPORT.md</a>
                   <details class="source">
@@ -268,7 +275,7 @@ const MAX_IN_FLIGHT_WRITES: usize = 8;</code></pre>
                 <div class="node-body">
                   <p><strong>Disk-write queue full:</strong> the lookup skips scheduling a disk copy.</p>
                   <p><strong>Raw write channel full:</strong> the background work awaits a channel reservation. The successful lookup does not wait for that disk write.</p>
-                  <p>Preparing and queued writes share eight channel positions; up to eight more writes are active. Shared queues apply these limits across all attached files, in arrival order without per-cache fairness. Each physical operation transfers at most 1 MiB, but input slices can share larger backing allocations. There is no byte-budget semaphore.</p>
+                  <p>Preparing and queued writes share eight channel positions, with up to eight more writes active. Shared queues apply these limits across all attached files, in arrival order without per-cache fairness. Each physical operation transfers at most 1 MiB, and input slices can share larger backing allocations. There is no byte-budget semaphore.</p>
                 </div>
               </details>
             </div>
@@ -276,9 +283,8 @@ const MAX_IN_FLIGHT_WRITES: usize = 8;</code></pre>
           <details class="node">
             <summary><span class="node-name">Independent caches, shared I/O</span><span class="node-meta">file ownership stays separate</span></summary>
             <div class="node-body">
-              <p>With shared I/O queues, each cache keeps its own contents, capacities, eviction, history, buffer pools, file locks, and 512-entry background-write queue. Use separate directories or <code>Cache::builder().file_name(...)</code> for distinct files in one directory. The default <code>data</code> file uses <code>.feuer.lock</code>. Other filenames use <code>.feuer.&lt;filename&gt;.lock</code>.</p>
+              <p>Passing clones of one <code>IoQueues</code> instance shares the read/write rings, payload-read permits, and pacing limits across multiple caches. Each cache still keeps its own contents, capacities, eviction, history, buffer pool, file lock, and 512-entry background-write queue.</p>
               <p>Each queued or active I/O request retains its target file and lock through completion, including after caller cancellation. Idle queues retain no files, and returned bytes retain only RAM. Dropping one cache does not stop the others. The last queue owner drains submitted I/O and joins both workers.</p>
-              <p>Read buffers remain pooled per cache, sharing all remaining memory-cache capacity left by cached entries. Downloaders can call <code>cache.allocate_buffer(length)</code> and return the <code>AlignedBuffer</code> directly from a fetch callback without copying. The buffer returns only after its last owner releases it. Active buffers and pending disk writes are outside the cache's retention budget.</p>
               <a class="source-label" href="feuer-storage/src/uring.rs">feuer-storage/src/uring.rs · IoQueues / IoRequest</a>
               <a class="source-label" href="feuer/examples/shared_io_objects.rs">feuer/examples/shared_io_objects.rs · shared queues and independent files</a>
             </div>
@@ -320,7 +326,7 @@ let result = unsafe {
                     <li><strong>Already active:</strong> buffers stay owned through completion, even if the caller has gone away.</li>
                     <li><strong>Interrupted or aligned short I/O:</strong> retry the remaining work. Invalid short completion becomes an error.</li>
                     <li><strong>Normal shutdown:</strong> drain outstanding work, then join the worker.</li>
-                    <li><strong>Unrecoverable queue failure or thread unwind:</strong> retain uncertain active buffers, files, and locks until process exit; closing the ring alone does not prove the kernel has stopped using them. Per-request error completions release resources normally.</li>
+                    <li><strong>Unrecoverable queue failure or thread unwind:</strong> retain uncertain active buffers, files, and locks until process exit. Closing the ring alone does not prove the kernel has stopped using them. Per-request error completions release resources normally.</li>
                   </ul>
                   <a class="source-label" href="feuer-storage/src/uring.rs">feuer-storage/src/uring.rs · apply_completion_result / queue_requests_for_submission</a>
                 </div>
@@ -472,6 +478,7 @@ let (tx, rx) = mpsc::sync_channel(4096);</code></pre>
             <thead><tr><th scope="col">Boundary</th><th scope="col">When full</th><th scope="col">Who pays?</th></tr></thead>
             <tbody>
               <tr><th scope="row">Feuer payload-read admission</th><td>Await permit, or fall through at threshold</td><td>Foreground disk reads wait for one of 64 permits. At <code>fallthrough_waiters</code> (default 64) waiting reads, eligible callers can fall through to the source callback before any disk I/O.</td></tr>
+              <tr><th scope="row">Feuer write throttling</th><td>Drop to QD1 at 1 GiB/s</td><td>When reads wait for read-channel capacity (plus a 100 ms hold after), new writes serialize one at a time at 1 GiB/s to protect foreground read latency.</td></tr>
               <tr><th scope="row">Feuer disk-write queue</th><td>Skip the disk copy</td><td>The cache skips a disk write. The successful lookup continues.</td></tr>
               <tr><th scope="row">Feuer raw I/O</th><td>Await channel reservation</td><td>The submitting task waits: foreground on reads, background for disk-cache writes. Startup recovery uses blocking direct I/O outside these queues.</td></tr>
               <tr><th scope="row">Feuer access-trace queue</th><td>Drop the event</td><td><code>try_send</code> drops the event when all 262,144 slots are full. Slow trace delivery never delays lookups.</td></tr>
