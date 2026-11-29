@@ -3,15 +3,14 @@ title: Observability
 sidebar_position: 6
 ---
 
-Feuer exposes metrics through [`mixtrics`](https://crates.io/crates/mixtrics),
-recovery logs through [`tracing`](https://crates.io/crates/tracing), and
-lightweight access-trace capture for offline cache replay.
+Feuer uses [`mixtrics`](https://crates.io/crates/mixtrics) for metrics,
+[`tracing`](https://crates.io/crates/tracing) for recovery logs, and has
+built-in access-trace capture so you can replay production traffic offline.
 
 ## Metrics
 
-Pass a `mixtrics::metrics::BoxedRegistry` to `.with_metrics(...)` when opening a
-cache. The application owns the registry and installs its exporter (such as
-Prometheus or OpenTelemetry):
+Pass a `mixtrics::metrics::BoxedRegistry` to `.with_metrics(...)`. You own the
+registry and plug in whatever exporter you use (Prometheus, OpenTelemetry, etc.):
 
 ```rust
 use mixtrics::{
@@ -29,40 +28,38 @@ let cache = feuer::Cache::builder()
     .open()?;
 ```
 
-All labels have fixed, low-cardinality values. Object keys, paths, and cache
-names are never used as labels. Multiple caches registered with the same
-registry aggregate their counters and gauges. Use separate registries when
-caches must be tracked independently.
+Labels are fixed and low-cardinality (never object keys, paths, or cache
+names). If you pass the same registry to multiple caches, their metrics get
+aggregated. Use separate registries if you want them split out.
 
-### Core metric families
+### Key metrics
 
 | Metric | Type | What it tracks |
 | --- | --- | --- |
 | `feuer_lookup_total` | Counter | Completed lookups by `outcome` (`memory_hit`, `disk_hit`, `callback`, `callback_error`, `miss`) |
-| `feuer_lookup_duration_seconds` | Histogram | Latency of successful `disk_hit` and `callback` lookups bucketed by payload `size_range` |
-| `feuer_lookup_bytes_total` | Counter | Returned payload bytes by `source` (`memory`, `disk`, `callback`) |
-| `feuer_admission_filter_total` | Counter | Predicate decisions by `tier` (`memory`, `disk`) and `outcome` (`accepted`, `rejected`) |
-| `feuer_disk_lookup_total` | Counter | Disk lookup outcomes (`hit`, `absent`, `io_error`, `checksum_failed`, `fallthrough`) |
+| `feuer_lookup_duration_seconds` | Histogram | Latency of `disk_hit` and `callback` lookups by payload `size_range` |
+| `feuer_lookup_bytes_total` | Counter | Bytes returned by `source` (`memory`, `disk`, `callback`) |
+| `feuer_admission_filter_total` | Counter | Filter results by `tier` (`memory`, `disk`) and `outcome` (`accepted`, `rejected`) |
+| `feuer_disk_lookup_total` | Counter | Disk outcomes (`hit`, `absent`, `io_error`, `checksum_failed`, `fallthrough`) |
 | `feuer_disk_chunks` | Gauge | 1-MiB chunks by `state` (`free`, `allocated`) |
-| `feuer_disk_payload_bytes` | Gauge | Indexed payload bytes on disk, excluding padding and metadata |
-| `feuer_disk_batch_bytes_total` | Counter | Written `payload` vs. `chunk` bytes for measuring packing efficiency |
+| `feuer_disk_payload_bytes` | Gauge | Indexed payload bytes on disk (excluding padding and metadata) |
+| `feuer_disk_batch_bytes_total` | Counter | Written `payload` vs. `chunk` bytes (packing efficiency) |
 
-For the complete metric reference — including memory eviction, buffer pools,
-disk write queues, and read queue waits — see
+For the full list (including memory eviction, buffer pools, write queues, and
+read queue waits), see
 [`metrics.md`](https://github.com/PSeitz/feuer/blob/main/metrics.md).
 
 ## Recovery logs
 
-Enable `feuer::storage=info` in your `tracing` subscriber to log disk metadata
-recovery summaries when a cache opens.
+Enable `feuer::storage=info` in your `tracing` filter to log disk recovery
+summaries on open.
 
 ## Access traces and offline replay
 
-You can record production cache traffic and replay it offline to evaluate
-capacities, eviction scorers, and admission filters without guessing.
+Instead of guessing cache sizes or eviction weights, you can record production
+accesses and replay them offline.
 
-Register an async delivery callback with `.with_trace(...)` before sharing the
-cache:
+Attach a delivery callback with `.with_trace(...)` before sharing the cache:
 
 ```rust
 let cache = feuer::Cache::builder()
@@ -74,19 +71,19 @@ let cache = feuer::Cache::builder()
     });
 ```
 
-- Each lookup emits a request-start event and an outcome event (41 bytes each)
-  containing the 128-bit key hash and payload length without payload bytes.
-- A background task batches events into 8-MiB `FETR v1` packages and delivers
-  them serially. Events are dropped if the 65,536-event queue fills, so slow
-  storage never delays lookups.
+- Every lookup writes a start event and an outcome event (41 bytes each) with
+  the 128-bit key hash and payload size, without payload bytes.
+- A background task batches events into 8-MiB `FETR v1` packages and calls your
+  callback serially. If the 65,536-event queue fills up, events are dropped so
+  slow storage never slows down lookups.
 - Key hashes can still identify objects, so treat trace files as sensitive.
-- Dropping all cache handles triggers delivery of the remaining events without
-  waiting. Wait for your delivery callback to finish before shutting down the
-  runtime.
+- Dropping the last cache handle triggers delivery of whatever is buffered
+  without waiting. Make sure you wait for your callback to finish before
+  shutting down the runtime.
 
 See [`trace_to_disk.rs`](https://github.com/PSeitz/feuer/blob/main/feuer/examples/trace_to_disk.rs)
-for a complete persistence example,
+for a working example,
 [`access-trace.md`](https://github.com/PSeitz/feuer/blob/main/access-trace.md)
-for the binary `FETR v1` specification, and
+for the `FETR v1` format, and
 [`feuer-replay`](https://github.com/PSeitz/feuer/blob/main/feuer-replay/README.md)
-for replaying recorded traces.
+for replaying traces.

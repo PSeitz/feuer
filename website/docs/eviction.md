@@ -3,19 +3,18 @@ title: Eviction and admission
 sidebar_position: 5
 ---
 
-Feuer evicts objects to minimize expected future retrieval cost within each
-tier's capacity. Both memory and disk sample eligible entries and evict the
-lowest-scoring candidate.
+Instead of pure LRU, Feuer evicts entries based on what it would cost to fetch
+them again. When a tier runs out of room, it samples candidate entries and
+evicts the lowest-scoring one.
 
 ## Retention scoring
 
-Each tier scores objects using decayed past request counts and payload length.
-Both tiers see total request demand regardless of what the other tier currently
-holds, so disk keeps objects that are valuable as a fallback even while memory
-serves them.
+Both memory and disk score entries from their decayed request count and size.
+Both tiers see every lookup, even hits served from memory, so disk keeps hot
+fallback objects instead of going blind to them.
 
-Costs can represent latency, bandwidth, CPU time, or monetary cost in one
-consistent unit.
+You can express cost in whatever unit makes sense for your workload: latency,
+S3 request fees, CPU time, or bandwidth.
 
 ### Fetch cost (default)
 
@@ -27,10 +26,10 @@ fetch_cost = cost_per_request + payload_len × cost_per_byte
 score = decayed_request_count × fetch_cost / max(payload_len, 1)
 ```
 
-Defaults are `cost_per_request = 0` and `cost_per_byte = 1`, where payload size
-cancels out for nonempty objects and scoring reduces to decayed request
-frequency. Setting a positive `cost_per_request` favors smaller objects at equal
-demand because each request avoids a fixed round-trip or API charge:
+The defaults are `cost_per_request = 0` and `cost_per_byte = 1`, which cancels
+out size and simplifies to decayed request frequency. Setting a positive
+`cost_per_request` makes small objects score higher at equal demand, since each
+one saves a fixed round-trip or S3 GET fee:
 
 ```rust
 use std::sync::Arc;
@@ -49,13 +48,14 @@ let cache = Cache::builder()
     .open()?;
 ```
 
-Memory and disk can use different scorers. Set the eviction candidate sample
-size for both tiers with `.reclaim_sample_size(n)` (default `64`).
+Memory and disk can use different scorers. You can also change how many
+candidates are sampled per eviction with `.reclaim_sample_size(n)` (default
+`64`).
 
 ### Cache read savings
 
-`CacheReadSavingsScorer` subtracts the cost of reading from the cache tier from
-the fallback fetch cost:
+`CacheReadSavingsScorer` also accounts for what it costs to read from the cache
+itself:
 
 ```text
 fallback_cost = fallback_cost_per_request + payload_len × fallback_cost_per_byte
@@ -63,23 +63,23 @@ cache_read_cost = cache_read_cost_per_request + payload_len × cache_read_cost_p
 score = decayed_request_count × (fallback_cost − cache_read_cost) / max(payload_len, 1)
 ```
 
-Negative savings produce negative scores, prioritizing eviction when reading
-from that cache tier costs more than fetching from the fallback.
+If reading from that tier costs more than going to the fallback, the score goes
+negative and the entry gets evicted first.
 
 ### Custom scorers
 
-Implement `RetentionScorer` when size-based formulas are insufficient, such as
-per-object computation costs. A scorer receives the object's `ObjectKeyHash`,
-payload length, and shared `ObjectAccessHistories`. Key external metadata with
-`cache.hash_key(&key)` so identities match the cache's secret SipHash key.
+If a size formula is not enough (for example, per-object compute cost),
+implement `RetentionScorer`. Your scorer gets the `ObjectKeyHash`, payload
+length, and `ObjectAccessHistories`. Use `cache.hash_key(&key)` to key any
+external metadata so it matches the cache's secret SipHash key.
 
-Scoring runs concurrently under shard locks, so scorers must stay fast and
-avoid I/O or cache re-entry.
+Scoring runs under shard locks, so keep it fast and do not do I/O or call back
+into the cache.
 
 ## Admission filters
 
-Caller-supplied predicates can independently accept or reject insertions into
-memory and disk. Both default to accepting all objects.
+You can filter what gets admitted into memory and disk independently. By
+default, both tiers accept everything.
 
 ```rust
 let cache = feuer::Cache::builder()
@@ -92,35 +92,35 @@ let cache = feuer::Cache::builder()
     .open()?;
 ```
 
-- Each predicate receives the key hash, payload length, and request history.
-- Memory rejection still allows disk admission.
-- Memory filtering also applies to disk-hit promotions.
-- Fetched bytes always return to the caller, and request history is still recorded.
-- Filters run synchronously outside cache shard locks.
+- Each filter sees the key hash, payload size, and request history.
+- Rejecting an object from memory still lets it go to disk.
+- The memory filter also runs when promoting a disk hit into memory.
+- Rejected objects are still returned to the caller and recorded in history.
+- Filters run synchronously outside shard locks.
 
 ## Access history
 
-Each started lookup records the key once in `feuer-historian` before checking
-memory or disk. History is sharded across 64 independently locked maps with a
-single atomic request clock providing exponential decay.
+Every lookup records the key once before checking memory or disk. History is
+split across 64 sharded maps with a single atomic request counter driving
+exponential decay.
 
 - **Half-life:** `262,144` requests by default (`.access_count_half_life(n)`).
-- **Entry limit:** `10,000,000` entries per cache by default (`.history_entry_limit(n)`).
-  A background thread checks the limit every second and trims the least recently
-  requested keys to 90% of the limit. Setting the limit to `0` disables request
-  history and its cleanup worker.
-- History survives cache eviction until trimmed and is not persisted across restarts.
+- **Entry limit:** `10,000,000` entries per cache by default
+  (`.history_entry_limit(n)`). A background thread checks once a second and
+  trims the oldest entries down to 90% of the limit. Set it to `0` to turn off
+  history completely.
+- History survives eviction until trimmed, and resets on restart.
 
-## Tuning and environment variables
+## Environment variables
 
-`CacheBuilder::open()` reads these environment variables as defaults. Explicit
-builder methods override them per cache. Values accept integers and size
-suffixes such as `8KiB` or `1.5 GiB`.
+`CacheBuilder::open()` picks up these environment variables as defaults.
+Builder methods override them. Values accept plain integers or size suffixes
+like `8KiB` or `1.5 GiB`.
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
-| `FEUER_PAYLOAD_VERSION` | `0` | Application payload format version. Changing it clears previous disk entries on open. |
-| `FEUER_MEMORY_SHARD_COUNT` | `max(1, memory_capacity / 8 GiB)` | Memory cache shard count. |
-| `FEUER_RECLAIM_SAMPLE_SIZE` | `64` | Eviction candidates sampled per reclaim. |
-| `FEUER_ACCESS_COUNT_HALF_LIFE` | `262144` | Requests across keys before demand weight halves. |
-| `FEUER_HISTORY_ENTRY_LIMIT` | `10000000` | History entry cleanup threshold. `0` disables history. |
+| `FEUER_PAYLOAD_VERSION` | `0` | Bump to clear old disk entries when your payload or key format changes. |
+| `FEUER_MEMORY_SHARD_COUNT` | `max(1, memory_capacity / 8 GiB)` | Number of memory shards. |
+| `FEUER_RECLAIM_SAMPLE_SIZE` | `64` | Candidates sampled per eviction. |
+| `FEUER_ACCESS_COUNT_HALF_LIFE` | `262144` | Requests before demand weight halves. |
+| `FEUER_HISTORY_ENTRY_LIMIT` | `10000000` | Max history entries before trimming (`0` disables history). |

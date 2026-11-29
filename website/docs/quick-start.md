@@ -14,11 +14,11 @@ bytes = "1"
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 ```
 
-The `disk` feature is enabled by default. Set `default-features = false` on `feuer` to exclude `feuer-storage` entirely, including on Linux.
+The `disk` feature is on by default. If you only want the memory cache, set `default-features = false` to drop `feuer-storage` completely (even on Linux).
 
-## Create a memory cache
+## Memory cache
 
-This example works on every supported platform:
+This works on Linux, macOS, and Windows:
 
 ```rust
 use std::convert::Infallible;
@@ -44,11 +44,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 ```
 
-Use `get` to check memory and disk without fetching from the source. Use `insert` to store immutable bytes synchronously without a lookup or Tokio runtime. Cloning a `Cache` shares its contents and in-flight work across tasks.
+- `get` checks memory and disk without calling your fetch callback.
+- `insert` writes bytes synchronously without needing a Tokio runtime.
+- Cloning a `Cache` is cheap and shares the same entries and in-flight work across tasks.
 
 ## Add disk caching on Linux
 
-Set a disk capacity and backing directory when building the cache:
+Add a disk capacity and directory to enable the SSD tier:
 
 ```rust
 let cache = Cache::builder()
@@ -58,13 +60,13 @@ let cache = Cache::builder()
     .open()?;
 ```
 
-Opening is synchronous and blocks until metadata recovery completes. Each cache needs its own backing file (set via `.file_name(...)` when sharing a directory), which is exclusively locked while open.
+`open()` is synchronous and blocks until disk metadata recovery finishes. Each cache locks its own backing file, so set `.file_name(...)` when putting multiple caches in the same directory.
 
-To fall back to the source when disk reads are congested, use `get_or_fetch_with_disk_fallthrough`.
+If you want to fall back to your source when disk reads pile up, use `get_or_fetch_with_disk_fallthrough`.
 
 ### Share I/O queues across caches
 
-Multiple caches on the same SSD can share one `IoQueues` instance so read permits, fall-through thresholds, and write pacing apply across the whole drive:
+If you run multiple caches on the same SSD, share one `IoQueues` between them so read limits, fall-through, and write throttling apply across the whole drive:
 
 ```rust
 use feuer::{Cache, IoQueues, IoQueuesConfig};
@@ -94,21 +96,21 @@ See the full [shared I/O queues example](https://github.com/PSeitz/feuer/blob/ma
 
 ## Platform support and requirements
 
-Feuer requires Rust **1.91.0** or later (edition 2024).
+Feuer needs Rust **1.91.0** or newer (edition 2024).
 
-| Capability | Linux | macOS | Windows |
+| Feature | Linux | macOS | Windows |
 | --- | :---: | :---: | :---: |
 | Memory cache | Yes | Yes | Yes |
 | Disk cache (`io_uring` + `O_DIRECT`) | Yes | — | — |
 
-Disk caching requires Linux, an entered Tokio runtime for background workers, `io_uring`, and a filesystem supporting `O_DIRECT` and `STATX_DIOALIGN`. Container security policies and host settings must permit `io_uring`.
+Disk caching needs Linux, a Tokio runtime for background workers, `io_uring`, and a filesystem that supports `O_DIRECT` and `STATX_DIOALIGN`. If you run in containers, make sure seccomp allows `io_uring`.
 
-## Object identity and recovery
+## Keys and recovery
 
-Lookups accept any borrowed `Hash` key, including strings, tuples, and structs. Feuer hashes keys with SipHash-1-3-128 using a random per-cache secret key persisted in the disk file, and stores only hashes without full-key comparison.
+Lookups take any borrowed `Hash` key (strings, tuples, structs). Feuer hashes keys with SipHash-1-3-128 using a random secret key per cache (saved in the disk header) and stores only the hash.
 
-- Use a new key whenever an object's bytes change. Feuer has no invalidation API.
-- Bump `.payload_version(n)` (or `FEUER_PAYLOAD_VERSION`) when changing your payload encoding or key `Hash` encoding.
-- Treat cached data as disposable. Disk writes and recovery are best-effort, so your source must remain able to supply objects after eviction or a restart.
+- Objects are immutable and there is no delete or invalidation API. Use a new key if the bytes change.
+- Bump `.payload_version(n)` (or `FEUER_PAYLOAD_VERSION`) when you change your payload format or key hashing, so old disk entries get cleared on open.
+- Disk writes and recovery are best-effort. Your source still needs to serve objects after eviction or a restart.
 
-See [key hashing](https://github.com/PSeitz/feuer/blob/main/key-hashing.md), the [on-disk format](https://github.com/PSeitz/feuer/blob/main/format.md), [Disk I/O](ssd-design.md), [Eviction and admission](eviction.md), [Observability](observability.md), and the [API reference](https://docs.rs/feuer).
+Next: [Disk I/O](ssd-design.md), [Eviction and admission](eviction.md), [Observability](observability.md), [key hashing](https://github.com/PSeitz/feuer/blob/main/key-hashing.md), [disk format](https://github.com/PSeitz/feuer/blob/main/format.md), or the [API docs](https://docs.rs/feuer).
