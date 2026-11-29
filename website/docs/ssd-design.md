@@ -75,9 +75,9 @@ increasing request size from 4 KiB to 256 KiB raised throughput from 217 MB/s to
 ## Appendix: Pacing writes under read pressure
 
 Limiting write concurrency alone does not protect reads. In a saturation test on
-an EC2 `m8gd.8xlarge` local NVMe SSD (direct I/O, Feuer's `DataFile`, 32 read
-callers with a mixed read-size distribution plus continuous 1-MiB writers), even
-a single unpaced writer still pushed 1,570 MB/s and cut read throughput by 35%.
+an EC2 `m8gd.8xlarge` local NVMe SSD (direct I/O, 32 read callers with a mixed
+read-size distribution plus continuous 1-MiB writers), even a single unpaced
+writer still pushed 1,570 MB/s and cut read throughput by 35%.
 
 Instead of relying on concurrency limits or stopping writes completely, Feuer
 watches read-channel waits as a pressure signal:
