@@ -16,8 +16,9 @@ reads.
 
 When reads leave headroom on the drive, writes should use that spare capacity to
 keep the cache warm. And when read demand exceeds what the SSD can serve,
-callers can fall through to the upstream source so network bandwidth absorbs the
-overflow instead of piling up behind a saturated disk.
+fall-through lets the application use both disk and network at the same time.
+Because Feuer does not know the network speed, source load, or cost budget, the
+application decides how much overflow to route to the source.
 
 The rest of this page explains how Feuer applies those principles on Linux
 `io_uring` and direct I/O, using measurements from an EC2 `m8gd.8xlarge` with a
@@ -75,14 +76,20 @@ timing, and device behavior. You can test your own payload-size mix with the
 
 ## Fall through to source when disk reads back up
 
+Fall-through lets an application max out disk and network together instead of
+queuing every request behind a saturated SSD. Because Feuer does not know the
+network speed, current source load, or request budget, Feuer only signals when
+the disk read queue is backed up and leaves the balancing decision to the
+application.
+
 Cached payload reads share 64 admission permits across an `IoQueues` instance.
 When waiting reads reach `IoQueuesConfig::fallthrough_waiters` (default 64),
 Feuer notifies unchecked waiting callers that used
 `get_or_fetch_with_disk_fallthrough` to run their fallthrough predicate.
 
 When the predicate returns `true`, that caller abandons the queued disk read and
-fetches from the source instead. Network bandwidth absorbs the excess read
-demand rather than letting tail latency grow behind a deep disk queue.
+fetches from the source instead. The application can inspect its own in-flight
+network requests or rate limits inside the predicate to keep both paths busy.
 
 See the [I/O queue explorer](pathname:///queues.html) for the full read,
 fallthrough, and write-pacing pipeline.
