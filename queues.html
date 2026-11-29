@@ -259,7 +259,7 @@ result_receiver</code></pre>
                 <div class="node-body">
                   <p>When reads are not backed up, active writes are capped at 8 with a separate 8-request waiting channel. On local NVMe, 1-MiB writes saturated near 1.83 GB/s at QD8. Raising depth to QD64 added no write-only throughput and raised write p99 from 4.6 to 47 ms while worsening small-read latency.</p>
                   <p>This is hardware/workload-specific evidence, not a universal optimal depth or a measurement of the current metadata-write pipeline.</p>
-                  <a class="source-label" href="experiments/ssd/uring-20260928/REPORT.md">experiments/ssd/uring-20260928/REPORT.md</a>
+                  <a class="source-label" href="experiments/ssd/uring-20260928/RESULT.md">experiments/ssd/uring-20260928/RESULT.md</a>
                   <details class="source">
                     <summary>Code · current limits</summary>
                     <a class="source-label" href="feuer-storage/src/uring.rs">feuer-storage/src/uring.rs · request-size and active-slot limits (excerpt)</a>

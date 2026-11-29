@@ -105,8 +105,9 @@ History hashes keys into 64 independently locked maps, separate from cache
 shards. One atomic request clock supplies request-age decay across all keys.
 The default half-life is 262,144 requests. Each object's counter survives cache
 eviction until history cleanup removes it. History defaults to a soft limit of
-2,000,000 entries per cache, configurable through `FEUER_HISTORY_ENTRY_LIMIT` or
-the builder's `.history_entry_limit(n)`.
+10,000,000 entries per cache, configurable through `FEUER_HISTORY_ENTRY_LIMIT` or
+the builder's `.history_entry_limit(n)`. Setting the limit to `0` disables request
+history and its cleanup worker.
 
 One background thread checks the limit each second and removes the least recently
 requested keys, targeting 90% of the limit. It locks one shard at a time and exits

@@ -10,9 +10,9 @@ Feuer caches immutable objects in memory and on disk. On a cache miss, it calls 
 
 ## Cache what is expensive to fetch
 
-Eviction considers how often an object is requested, its size, and the cost of fetching it again. Memory and disk can use different retention scorers.
+Eviction considers how often an object is requested, its size, and the cost of fetching it again. Memory and disk can use separate retention scorers and admission filters.
 
-The disk tier uses Linux `io_uring` and direct I/O. Memory-only operation works on every supported platform.
+The disk tier uses Linux `io_uring` and direct I/O, pacing background writes under read pressure so cache fills leave read latency intact. Memory-only operation works on every supported platform.
 
 `CacheBuilder::open()` is synchronous. Disk opening blocks until metadata recovery completes and requires an entered Tokio runtime for background workers. Memory-only opening needs no runtime.
 
@@ -22,12 +22,12 @@ The disk tier uses Linux `io_uring` and direct I/O. Memory-only operation works 
 2. **Disk hit:** read and checksum-verify the object, then promote it to memory.
 3. **Miss:** call your callback, cache the result in memory, and queue a disk write when disk caching is enabled.
 
-Concurrent requests for the same key and callback error type share in-flight work.
+Concurrent requests for the same key and callback error type share in-flight disk reads and source fetches. When disk reads back up, `get_or_fetch_with_disk_fallthrough` lets callers fetch directly from the source instead of waiting on disk.
 
 ## Start here
 
-- [Quick start](quick-start.md): create a cache and supply a fetch callback.
-- [Disk I/O](ssd-design.md): disk demand, write batching, and buffer reuse.
-- [API reference](https://docs.rs/feuer): types, builder options, and examples.
-- [Eviction](https://github.com/PSeitz/feuer/blob/main/eviction.md): scoring, configuration, and trade-offs.
-- [Source code](https://github.com/PSeitz/feuer): development, issues, and contributions.
+- [Quick start](quick-start.md): create a cache, supply a fetch callback, and enable disk storage.
+- [Disk I/O](ssd-design.md): read-pressure write pacing, source fallthrough, write batching, and buffer reuse.
+- [Eviction and admission](eviction.md): cost-aware scoring, admission filters, access history, and tuning.
+- [Architecture explorer](pathname:///architecture.html) · [I/O queue explorer](pathname:///queues.html): interactive walkthroughs of the internals.
+- [API reference](https://docs.rs/feuer) · [crates.io](https://crates.io/crates/feuer) · [Source code](https://github.com/PSeitz/feuer).

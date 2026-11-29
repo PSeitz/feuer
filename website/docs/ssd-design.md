@@ -4,53 +4,90 @@ sidebar_position: 3
 ---
 
 A disk cache must serve reads while writing newly cached objects to the same
-SSD. Feuer batches small writes, reuses read buffers, and limits read and write
-concurrency separately.
+SSD. Feuer separates read and write `io_uring` queues, paces writes under read
+pressure, supports source fallthrough when reads back up, packs small objects
+into 1-MiB chunks, and reuses aligned read buffers.
 
-The measurements below used an EC2 m8gd.8xlarge with a local NVMe SSD and direct
-I/O.
+The SSD measurements below used an EC2 `m8gd.8xlarge` with a local NVMe SSD and
+direct I/O.
 
-## Start with disk demand
+## Pace writes under read pressure
 
-Cache accesses become different disk traffic: memory hits avoid reads, small
-objects share writes, and metadata adds its own I/O. Recorded disk sizes,
-offsets, and arrival times describe that traffic more directly than a histogram
-of logical requests.
+Feuer shares `IoQueues` across caches using separate `io_uring` rings and worker
+threads for reads and writes. Up to **64 active reads** (split into pieces of at
+most 1 MiB) and **8 active writes** can be in flight at once, each fronted by a
+waiting channel of the same size.
 
-Small reads can be limited by operations per second, while large reads consume
-more bandwidth. Read/write interference therefore depends on the request mix
-and timing. In a synthetic test with equal numbers of 4-KiB and 1-MiB reads,
-adding 450 MB/s of sequential writes preserved roughly 3.9 GB/s of read
-throughput. The small-read-only test responded differently.
+Separate concurrency limits alone do not protect read latency. In a saturation
+benchmark using Feuer's `DataFile` with an observed mixed read-size distribution
+(32 concurrent whole-read callers) alongside continuous 1-MiB writers, reducing
+write concurrency from eight to one still consumed 90% of write throughput and
+cut read throughput by 35%:
 
-[Mixed-size results](https://github.com/PSeitz/feuer/blob/main/experiments/ssd/local-ssd-mixed-read-sizes-20260926/RESULT.md)
-· [Small-read results](https://github.com/PSeitz/feuer/blob/main/experiments/ssd/local-ssd-random-read-write-20260925/RESULT.md)
+- **Read-only:** 3,879 MB/s reads, 31.9 ms read p99.
+- **1 unpaced writer:** 2,521 MB/s reads, 1,570 MB/s writes, 66.4 ms read p99.
+- **8 unpaced writers:** 2,324 MB/s reads, 1,741 MB/s writes, 77.5 ms read p99.
 
-These saturation tests measure capacity under sustained load. Choosing
-concurrency requires the application's actual IOPS, bandwidth demand, and
-latency target, including periods when reads and writes overlap.
+Stopping writes completely whenever any read runs would starve cache fills under
+steady read load. Instead, Feuer uses read-channel waits as a pressure signal
+for write admission:
 
-Feuer shares I/O queues across caches and allows up to 64 active reads and eight
-active writes per queue set. Separate limits control outstanding work in each
-direction. A shallow queue can still sustain high bandwidth, so request sizes
-and arrival rates also matter.
+- When no reads wait for read-channel capacity, up to **8 writes** run unpaced.
+- While reads wait for channel capacity — and for a **100 ms hold** after the
+  last read wait clears — new writes wait for active writes to finish (**1
+  active write**) and are paced to **1 GiB/s**.
+- Already-active writes and retries finish normally, and queued writes stay in
+  the write channel as backpressure.
 
-## Batch small writes
+The 100 ms hold is essential. Without a hold, read-channel waits clear briefly
+between bursts, leaving normal 8-write admission active for roughly 91–93% of
+the run and dropping read throughput by ~30% even with a 128-MiB/s cap.
 
-Batching makes each write more efficient. In a sequential write-size test at
-QD1, increasing requests from 4 KiB to 256 KiB raised throughput from 217 to
-1,829 MB/s. Increasing the request size to 1 MiB left throughput unchanged.
+With the 100 ms hold enabled in the same `DataFile` benchmark (8 write callers):
 
-[Full transfer-size results](https://github.com/PSeitz/feuer/blob/main/experiments/ssd/local-ssd-benchmark-20260919/RESULT.md)
+| Write policy under read pressure | Read MB/s | Write MB/s | Read p95 ms | Read p99 ms |
+|---|---:|---:|---:|---:|
+| Read-only | 3,879 | 0 | 26.9 | 32.1 |
+| Unrestricted (8 active writes) | 2,615 | 1,618 | 53.4 | 74.3 |
+| 1 GiB/s cap + 100 ms hold | 3,879 | 928 | 27.1 | 37.0 |
+| 4 GiB/s cap + 100 ms hold | 2,569 | 1,598 | 50.7 | 65.7 |
 
-Feuer therefore separates object size from disk-write size. Small objects are
-packed into a shared buffer and their payloads are written together. A full
-buffer becomes one 1-MiB payload write, even when it contains many small objects.
-The buffer size matches Feuer's disk chunks and falls within the measured
-throughput plateau.
+At 1 GiB/s, read throughput matched the read-only baseline and read p99 stayed
+close to baseline (37.0 ms vs. 32.1 ms), while writes still sustained nearly
+1 GB/s. Raising the cap to 4 GiB/s gave back the read protection.
 
-Larger objects use consecutive chunks, keeping each object's payload in one
-contiguous byte range.
+These numbers measure sustained saturation on one NVMe drive class using a
+logical read-size mix. Actual interference depends on request sizes, arrival
+timing, and device behavior. You can test your own payload-size mix with the
+[read/write storage benchmark](https://github.com/PSeitz/feuer/blob/main/feuer-storage/read-write-benchmark.md).
+
+## Fall through to source when disk reads back up
+
+Cached payload reads share 64 admission permits across an `IoQueues` instance.
+When waiting reads reach `IoQueuesConfig::fallthrough_waiters` (default 64),
+Feuer notifies unchecked waiting callers that used
+`get_or_fetch_with_disk_fallthrough` to run their fallthrough predicate.
+
+If the predicate returns `true`, that caller abandons the queued disk read and
+fetches from the source instead. This lets network bandwidth absorb disk bursts
+rather than letting tail latency grow behind a deep read queue.
+
+See the [I/O queue explorer](pathname:///queues.html) for the full read,
+fallthrough, and write-pacing pipeline.
+
+## Batch small writes into 1-MiB chunks
+
+Small writes underuse NVMe throughput. In a sequential write-size test at QD1,
+increasing request size from 4 KiB to 256 KiB raised throughput from 217 MB/s to
+1,829 MB/s, where throughput plateaued through 1 MiB.
+
+[Transfer-size results](https://github.com/PSeitz/feuer/blob/main/experiments/ssd/local-ssd-benchmark-20260919/RESULT.md)
+
+Feuer decouples object size from disk-write size. Small objects are packed into
+a shared buffer and flushed together as one 1-MiB payload write. Larger objects
+reserve consecutive whole 1-MiB chunks so every entry's payload occupies one
+contiguous disk byte range. Metadata lives in separate 1-MiB metadata chunks
+organized into 4-KiB pages, leaving no metadata gaps inside payloads.
 
 ```text
 Small objects share a chunk       A large object spans chunks
@@ -60,27 +97,25 @@ Small objects share a chunk       A large object spans chunks
           1 MiB                        consecutive chunks
 ```
 
-A mixed-read follow-up compared 1-MiB writes with 64-KiB write requests.
-Splitting the writes into smaller requests showed no consistent read-throughput
-benefit in the tested workloads.
+Splitting 1-MiB writes into 64-KiB requests during mixed reads showed no
+consistent read-throughput benefit in the tested workloads.
 
-[Full write-size comparison during reads](https://github.com/PSeitz/feuer/blob/main/experiments/ssd/local-ssd-write-chunks-20260926/RESULT.md)
+[Write-size comparison during reads](https://github.com/PSeitz/feuer/blob/main/experiments/ssd/local-ssd-write-chunks-20260926/RESULT.md)
 
-## Reuse read buffers
+## Reuse aligned read buffers
 
-Feuer reuses read buffers through the memory cache's buffer pool. This avoids
-repeatedly allocating backing memory, which is particularly useful for small
-reads at high request rates.
+Direct I/O requires page-aligned buffers. Feuer reuses aligned allocations
+through the memory cache's `BufferPool`, avoiding repeated allocation and page
+faults on the read path.
 
-Request queues, completion notifications, and shared ownership also add CPU
-work per read. Keeping that coordination inexpensive matters alongside SSD
-bandwidth.
+Callers can also request a pooled `AlignedBuffer` via `cache.allocate_buffer()`,
+fill it directly from a download or computation, and hand it to Feuer without
+copying the payload.
 
 ## Share concurrent work
 
-Avoiding duplicate I/O also leaves more capacity for useful work. When several
-callers request the same object, Feuer can share the disk read. If the object is
-missing, callers can share the source fetch too.
+When multiple callers request the same object concurrently, Feuer shares the
+in-flight disk read or source fetch across them.
 
 ```text
 Caller A ─┐
@@ -89,10 +124,8 @@ Caller C ─┘                         │
                               shared result
 ```
 
-For `get_or_fetch`, requests within the same cache share in-flight work when
-the key and callback error type match. The fetch callbacks must be
-interchangeable, since one caller's callback may supply the result for all of
-them.
-
-This avoids repeated work for concurrent requests. Its benefit depends on how
-often requests overlap, and was not measured by the SSD experiments above.
+For `get_or_fetch`, callers share work when the key and callback error type
+match. Any waiter can drive the shared future. Cancelling one caller preserves
+it for the remaining waiters, and dropping the last waiter cancels it. Callbacks
+must be interchangeable because one caller's callback may supply the result for
+all concurrent waiters.

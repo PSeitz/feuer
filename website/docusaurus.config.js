@@ -25,6 +25,8 @@ export default {
       },
       items: [
         { type: 'docSidebar', sidebarId: 'docs', label: 'Guide', position: 'left' },
+        { href: 'pathname:///architecture.html', label: 'Architecture', position: 'left', target: '_self' },
+        { href: 'pathname:///queues.html', label: 'I/O Queues', position: 'left', target: '_self' },
         { href: 'https://docs.rs/feuer', label: 'API', position: 'right' },
         { href: 'https://github.com/PSeitz/feuer', label: 'GitHub', position: 'right' },
       ],
