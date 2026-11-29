@@ -3,45 +3,57 @@ title: Disk I/O
 sidebar_position: 3
 ---
 
-A disk cache must serve reads while writing newly cached objects to the same
-SSD. Feuer separates read and write `io_uring` queues, paces writes under read
-pressure, supports source fallthrough when reads back up, packs small objects
-into 1-MiB chunks, and reuses aligned read buffers.
+The goal of Feuer's disk layer is to maximize useful resource utilization across
+the local SSD and the upstream source.
 
-The SSD measurements below used an EC2 `m8gd.8xlarge` with a local NVMe SSD and
-direct I/O.
+## Reads take precedence over writes
+
+Writing to a disk cache only pays off by increasing future disk hits. When reads
+are already maxing out the SSD, spending disk capacity on background writes to
+raise the hit rate further is counterproductive: the drive cannot serve more
+reads anyway, so extra writes only steal bandwidth and add latency to active
+reads.
+
+When reads leave headroom on the drive, writes should use that spare capacity to
+keep the cache warm. And when read demand exceeds what the SSD can serve,
+callers can fall through to the upstream source so network bandwidth absorbs the
+overflow instead of piling up behind a saturated disk.
+
+The rest of this page explains how Feuer applies those principles on Linux
+`io_uring` and direct I/O, using measurements from an EC2 `m8gd.8xlarge` with a
+local NVMe SSD.
 
 ## Pace writes under read pressure
 
-Feuer shares `IoQueues` across caches using separate `io_uring` rings and worker
+Feuer shares `IoQueues` across caches with separate `io_uring` rings and worker
 threads for reads and writes. Up to **64 active reads** (split into pieces of at
 most 1 MiB) and **8 active writes** can be in flight at once, each fronted by a
 waiting channel of the same size.
 
-Separate concurrency limits alone do not protect read latency. In a saturation
-benchmark using Feuer's `DataFile` with an observed mixed read-size distribution
-(32 concurrent whole-read callers) alongside continuous 1-MiB writers, reducing
-write concurrency from eight to one still consumed 90% of write throughput and
-cut read throughput by 35%:
+Separate concurrency limits alone are not enough to protect reads. In a
+saturation benchmark using Feuer's `DataFile` with an observed mixed read-size
+distribution (32 concurrent whole-read callers) alongside continuous 1-MiB
+writers, cutting write concurrency from eight down to one still consumed 90% of
+write throughput and reduced read throughput by 35%:
 
 - **Read-only:** 3,879 MB/s reads, 31.9 ms read p99.
 - **1 unpaced writer:** 2,521 MB/s reads, 1,570 MB/s writes, 66.4 ms read p99.
 - **8 unpaced writers:** 2,324 MB/s reads, 1,741 MB/s writes, 77.5 ms read p99.
 
-Stopping writes completely whenever any read runs would starve cache fills under
-steady read load. Instead, Feuer uses read-channel waits as a pressure signal
-for write admission:
+Instead of relying on concurrency limits or halting writes unconditionally,
+Feuer uses read-channel waits as a signal that reads are saturating the drive:
 
 - When no reads wait for read-channel capacity, up to **8 writes** run unpaced.
 - While reads wait for channel capacity — and for a **100 ms hold** after the
   last read wait clears — new writes wait for active writes to finish (**1
   active write**) and are paced to **1 GiB/s**.
-- Already-active writes and retries finish normally, and queued writes stay in
-  the write channel as backpressure.
+- Active writes and retries finish normally, while queued writes remain in the
+  write channel as backpressure.
 
-The 100 ms hold is essential. Without a hold, read-channel waits clear briefly
-between bursts, leaving normal 8-write admission active for roughly 91–93% of
-the run and dropping read throughput by ~30% even with a 128-MiB/s cap.
+The 100 ms hold keeps the policy effective across bursts. Without a hold,
+read-channel waits clear briefly between bursts, leaving normal 8-write
+admission active for 91–93% of the run and dropping read throughput by ~30% even
+with a 128-MiB/s cap.
 
 With the 100 ms hold enabled in the same `DataFile` benchmark (8 write callers):
 
@@ -68,16 +80,16 @@ When waiting reads reach `IoQueuesConfig::fallthrough_waiters` (default 64),
 Feuer notifies unchecked waiting callers that used
 `get_or_fetch_with_disk_fallthrough` to run their fallthrough predicate.
 
-If the predicate returns `true`, that caller abandons the queued disk read and
-fetches from the source instead. This lets network bandwidth absorb disk bursts
-rather than letting tail latency grow behind a deep read queue.
+When the predicate returns `true`, that caller abandons the queued disk read and
+fetches from the source instead. Network bandwidth absorbs the excess read
+demand rather than letting tail latency grow behind a deep disk queue.
 
 See the [I/O queue explorer](pathname:///queues.html) for the full read,
 fallthrough, and write-pacing pipeline.
 
 ## Batch small writes into 1-MiB chunks
 
-Small writes underuse NVMe throughput. In a sequential write-size test at QD1,
+Small writes waste NVMe bandwidth. In a sequential write-size test at QD1,
 increasing request size from 4 KiB to 256 KiB raised throughput from 217 MB/s to
 1,829 MB/s, where throughput plateaued through 1 MiB.
 
