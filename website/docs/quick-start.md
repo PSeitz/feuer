@@ -58,9 +58,50 @@ let cache = Cache::builder()
     .open()?;
 ```
 
-Opening is synchronous and blocks until metadata recovery completes. Disk caching requires Linux, an entered Tokio runtime for background workers, `io_uring`, and a filesystem supporting `O_DIRECT` and `STATX_DIOALIGN`. Container security policies and host settings must permit `io_uring`. Each cache needs its own backing file, which is exclusively locked while open.
+Opening is synchronous and blocks until metadata recovery completes. Each cache needs its own backing file (set via `.file_name(...)` when sharing a directory), which is exclusively locked while open.
 
-To fall back to the source when disk reads are congested, use `get_or_fetch_with_disk_fallthrough`. This lets network bandwidth absorb bursts instead of queuing behind a saturated SSD.
+To fall back to the source when disk reads are congested, use `get_or_fetch_with_disk_fallthrough`.
+
+### Share I/O queues across caches
+
+Multiple caches on the same SSD can share one `IoQueues` instance so read permits, fall-through thresholds, and write pacing apply across the whole drive:
+
+```rust
+use feuer::{Cache, IoQueues, IoQueuesConfig};
+
+let io_queues = IoQueues::with_config(IoQueuesConfig {
+    fallthrough_waiters: 64,
+})?;
+
+let splits = Cache::builder()
+    .directory("feuer_cache")
+    .file_name("splits")
+    .memory_capacity(64 << 20)
+    .disk_capacity(2 << 30)
+    .with_io_queues(io_queues.clone())
+    .open()?;
+
+let predicates = Cache::builder()
+    .directory("feuer_cache")
+    .file_name("predicates")
+    .memory_capacity(32 << 20)
+    .disk_capacity(1 << 30)
+    .with_io_queues(io_queues)
+    .open()?;
+```
+
+See the full [shared I/O queues example](https://github.com/PSeitz/feuer/blob/main/feuer/examples/shared_io_objects.rs).
+
+## Platform support and requirements
+
+Feuer requires Rust **1.91.0** or later (edition 2024).
+
+| Capability | Linux | macOS | Windows |
+| --- | :---: | :---: | :---: |
+| Memory cache | Yes | Yes | Yes |
+| Disk cache (`io_uring` + `O_DIRECT`) | Yes | — | — |
+
+Disk caching requires Linux, an entered Tokio runtime for background workers, `io_uring`, and a filesystem supporting `O_DIRECT` and `STATX_DIOALIGN`. Container security policies and host settings must permit `io_uring`.
 
 ## Object identity and recovery
 
@@ -70,4 +111,4 @@ Lookups accept any borrowed `Hash` key, including strings, tuples, and structs. 
 - Bump `.payload_version(n)` (or `FEUER_PAYLOAD_VERSION`) when changing your payload encoding or key `Hash` encoding.
 - Treat cached data as disposable. Disk writes and recovery are best-effort, so your source must remain able to supply objects after eviction or a restart.
 
-See [Disk I/O](ssd-design.md), [Eviction and admission](eviction.md), the [API reference](https://docs.rs/feuer), and the [project README](https://github.com/PSeitz/feuer#runtime-requirements).
+See [key hashing](https://github.com/PSeitz/feuer/blob/main/key-hashing.md), the [on-disk format](https://github.com/PSeitz/feuer/blob/main/format.md), [Disk I/O](ssd-design.md), [Eviction and admission](eviction.md), [Observability](observability.md), and the [API reference](https://docs.rs/feuer).
