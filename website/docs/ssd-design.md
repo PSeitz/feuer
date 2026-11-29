@@ -74,30 +74,26 @@ increasing request size from 4 KiB to 256 KiB raised throughput from 217 MB/s to
 
 ## Appendix: Pacing writes under read pressure
 
-Separate read and write concurrency limits are not enough on their own. In a
-saturation test on an EC2 `m8gd.8xlarge` local NVMe SSD (direct I/O, Feuer's
-`DataFile`, 32 read callers with a mixed read-size distribution plus continuous
-1-MiB writers), dropping write concurrency from 8 down to 1 still used 90% of
-write throughput and cut read throughput by 35%:
+Limiting write concurrency alone does not protect reads. In a saturation test on
+an EC2 `m8gd.8xlarge` local NVMe SSD (direct I/O, Feuer's `DataFile`, 32 read
+callers with a mixed read-size distribution plus continuous 1-MiB writers), even
+a single unpaced writer still pushed 1,570 MB/s and cut read throughput by 35%.
 
-- **Read-only:** 3,879 MB/s reads, 31.9 ms read p99.
-- **1 unpaced writer:** 2,521 MB/s reads, 1,570 MB/s writes, 66.4 ms read p99.
-- **8 unpaced writers:** 2,324 MB/s reads, 1,741 MB/s writes, 77.5 ms read p99.
-
-Instead of stopping writes completely, Feuer watches read-channel waits as a
-signal that reads are saturating the drive:
+Instead of relying on concurrency limits or stopping writes completely, Feuer
+watches read-channel waits as a pressure signal:
 
 - With no waiting reads, up to **8 writes** run unpaced.
 - While reads are waiting, and for a **100 ms hold** after the last wait
-  clears, Feuer allows only **1 active write** at **1 GiB/s**.
+  clears, Feuer allows **1 active write** throttled to **1 GiB/s**.
 - In-flight writes finish normally. Queued writes wait in the write channel as
   backpressure.
 
 That 100 ms hold matters during bursts. Without it, waits briefly drop to zero
 between bursts, normal 8-write admission stays active for 91-93% of the run,
-and read throughput still drops by ~30% even at a 128-MiB/s cap.
+and read throughput still drops by ~30%.
 
-With the 100 ms hold on the same benchmark (8 write callers):
+Here is how those policies compare on the same saturation test (8 write
+callers):
 
 | Write policy under read pressure | Read MB/s | Write MB/s | Read p95 ms | Read p99 ms |
 |---|---:|---:|---:|---:|
