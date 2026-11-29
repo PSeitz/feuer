@@ -16,9 +16,8 @@ reads.
 
 When reads leave headroom on the drive, writes should use that spare capacity to
 keep the cache warm. Feuer shares `IoQueues` across caches with separate
-`io_uring` rings and worker threads for reads and writes. When reads wait for
-read-channel capacity, Feuer limits write admission to 1 active write paced at
-1 GiB/s. See the
+`io_uring` rings and worker threads for reads and writes. When reads wait for read-channel capacity, Feuer throttles writes down to 1
+active write at 1 GiB/s. See the
 [write-pacing benchmark appendix](#appendix-pacing-writes-under-read-pressure)
 for the measurements behind those numbers.
 
