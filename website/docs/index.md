@@ -27,7 +27,8 @@ Concurrent requests for the same key and callback error type share in-flight dis
 ## Start here
 
 - [Quick start](quick-start.md): create a cache, supply a fetch callback, and enable disk storage.
-- [Disk I/O](ssd-design.md): read-pressure write pacing, source fallthrough, write batching, and buffer reuse.
+- [Disk I/O](ssd-design.md): read priority, write pacing, source fall-through, and 1-MiB chunk writes.
+- [Memory and concurrency](memory-and-concurrency.md): aligned buffer reuse, sharded memory storage, and shared concurrent work.
 - [Eviction and admission](eviction.md): cost-aware scoring, admission filters, access history, and tuning.
 - [Architecture explorer](pathname:///architecture.html) · [I/O queue explorer](pathname:///queues.html): interactive walkthroughs of the internals.
 - [API reference](https://docs.rs/feuer) · [crates.io](https://crates.io/crates/feuer) · [Source code](https://github.com/PSeitz/feuer).

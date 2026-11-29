@@ -1,6 +1,6 @@
 ---
 title: Eviction and admission
-sidebar_position: 4
+sidebar_position: 5
 ---
 
 Feuer evicts objects to minimize expected future retrieval cost within each

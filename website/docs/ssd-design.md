@@ -3,7 +3,7 @@ title: Disk I/O
 sidebar_position: 3
 ---
 
-The goal of Feuer's disk layer is to maximize utilization of resources.
+The goal of Feuer is to maximize utilization of resources.
 If you pay for an SSD or network, you want to use it to the maximum. Anything else is wasted resources.
 
 ## Reads take precedence over writes
@@ -45,19 +45,14 @@ concurrent fall-through downloads with a semaphore (32 by default).
 See the [I/O queue explorer](pathname:///queues.html) for the full read,
 fallthrough, and write-pacing pipeline.
 
-## Batch small writes into 1-MiB chunks
+## Write 1-MiB chunks
 
-Small writes waste NVMe bandwidth. In a sequential write-size test at QD1,
-increasing request size from 4 KiB to 256 KiB raised throughput from 217 MB/s to
-1,829 MB/s, where throughput plateaued through 1 MiB.
+Small writes waste NVMe bandwidth. Ideal write sizes for local NVMe SSDs are between 256 KiB and 1 MiB. 
 
-[Transfer-size results](https://github.com/PSeitz/feuer/blob/main/experiments/ssd/local-ssd-benchmark-20260919/RESULT.md)
-
-Feuer decouples object size from disk-write size. Small objects are packed into
-a shared buffer and flushed together as one 1-MiB payload write. Larger objects
-reserve consecutive whole 1-MiB chunks so every entry's payload occupies one
+Since every write is best-effort, we can take the liberty of packing small objects into a single 1-MiB write.
+Larger objects reserve consecutive whole 1-MiB chunks so every entry's payload occupies one
 contiguous disk byte range. Metadata lives in separate 1-MiB metadata chunks
-organized into 4-KiB pages, leaving no metadata gaps inside payloads.
+organized into 4-KiB pages.
 
 ```text
 Small objects share a chunk       A large object spans chunks
@@ -67,38 +62,15 @@ Small objects share a chunk       A large object spans chunks
           1 MiB                        consecutive chunks
 ```
 
-Splitting 1-MiB writes into 64-KiB requests during mixed reads showed no
-consistent read-throughput benefit in the tested workloads.
+Splitting 1-MiB writes into 64-KiB requests during mixed reads showed no consistent read-throughput benefit in the tested workloads.
 
 [Write-size comparison during reads](https://github.com/PSeitz/feuer/blob/main/experiments/ssd/local-ssd-write-chunks-20260926/RESULT.md)
 
-## Reuse aligned read buffers
+In a sequential write-size test at QD1,
+increasing request size from 4 KiB to 256 KiB raised throughput from 217 MB/s to
+1,829 MB/s, where throughput plateaued through 1 MiB.
 
-Direct I/O requires page-aligned buffers. Feuer reuses aligned allocations
-through the memory cache's `BufferPool`, avoiding repeated allocation and page
-faults on the read path.
-
-Callers can also request a pooled `AlignedBuffer` via `cache.allocate_buffer()`,
-fill it directly from a download or computation, and hand it to Feuer without
-copying the payload.
-
-## Share concurrent work
-
-When multiple callers request the same object concurrently, Feuer shares the
-in-flight disk read or source fetch across them.
-
-```text
-Caller A ─┐
-Caller B ─┼─ same object ── one disk read or source fetch
-Caller C ─┘                         │
-                              shared result
-```
-
-For `get_or_fetch`, callers share work when the key and callback error type
-match. Any waiter can drive the shared future. Cancelling one caller preserves
-it for the remaining waiters, and dropping the last waiter cancels it. Callbacks
-must be interchangeable because one caller's callback may supply the result for
-all concurrent waiters.
+[Transfer-size results](https://github.com/PSeitz/feuer/blob/main/experiments/ssd/local-ssd-benchmark-20260919/RESULT.md)
 
 ## Appendix: Pacing writes under read pressure
 
