@@ -3,8 +3,8 @@ title: Disk I/O
 sidebar_position: 3
 ---
 
-The goal of Feuer's disk layer is to maximize useful resource utilization across
-the local SSD and the upstream source.
+The goal of Feuer's disk layer is to maximize utilization of resources.
+If you pay for an SSD or network, you want to use it to the maximum. Anything else is wasted resources.
 
 ## Reads take precedence over writes
 
@@ -16,9 +16,8 @@ reads.
 
 When reads leave headroom on the drive, writes should use that spare capacity to
 keep the cache warm. Feuer shares `IoQueues` across caches with separate
-`io_uring` rings and worker threads for reads (up to 64 active, split into
-pieces of at most 1 MiB) and writes (up to 8 active). When reads wait for
-read-channel capacity — and for a 100 ms hold afterward — Feuer drops write
+`io_uring` rings and worker threads for reads and writes. When reads wait for
+read-channel capacity, Feuer limits write
 admission to 1 active write paced at 1 GiB/s. See the
 [write-pacing benchmark appendix](#appendix-pacing-writes-under-read-pressure)
 for the measurements behind those settings.
@@ -26,19 +25,22 @@ for the measurements behind those settings.
 ## Fall through to source when disk reads back up
 
 Fall-through lets an application max out disk and network together instead of
-queuing every request behind a saturated SSD. Because Feuer does not know the
-network speed, current source load, or request budget, Feuer only signals when
-the disk read queue is backed up and leaves the balancing decision to the
-application.
+queuing every request behind a saturated SSD. 
 
-Cached payload reads share 64 admission permits across an `IoQueues` instance.
-When waiting reads reach `IoQueuesConfig::fallthrough_waiters` (default 64),
+This way you can also utilize the different performance profiles of disk and network. 
+Local NVMe SSDs are great for small random reads, while some network interfaces are much faster for large reads.
+
+Since Feuer does not know the application's network bandwidth, it lets the application decide when to fall through to the source.
+Also keep in mind that S3 GETs are not free, so you may want to limit fall-through to avoid unnecessary costs.
+
+When waiting reads reach `IoQueuesConfig::fallthrough_waiters`,
 Feuer notifies unchecked waiting callers that used
 `get_or_fetch_with_disk_fallthrough` to run their fallthrough predicate.
 
-When the predicate returns `true`, that caller abandons the queued disk read and
-fetches from the source instead. The application can inspect its own in-flight
-network requests or rate limits inside the predicate to keep both paths busy.
+For a real-world example, see
+[Quickwit's storage cache](https://github.com/quickwit-oss/quickwit/blob/943b3177f975c63c98e9b5b88773f78d95913a83/quickwit/quickwit-storage/src/storage_cache/storage.rs#L98-L122),
+which only falls through for large byte ranges (20 MB by default) and caps
+concurrent fall-through downloads with a semaphore (32 by default).
 
 See the [I/O queue explorer](pathname:///queues.html) for the full read,
 fallthrough, and write-pacing pipeline.
