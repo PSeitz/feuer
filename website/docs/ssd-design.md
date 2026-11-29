@@ -20,10 +20,6 @@ fall-through lets the application use both disk and network at the same time.
 Because Feuer does not know the network speed, source load, or cost budget, the
 application decides how much overflow to route to the source.
 
-The rest of this page explains how Feuer applies those principles on Linux
-`io_uring` and direct I/O, using measurements from an EC2 `m8gd.8xlarge` with a
-local NVMe SSD.
-
 ## Pace writes under read pressure
 
 Feuer shares `IoQueues` across caches with separate `io_uring` rings and worker
@@ -32,10 +28,11 @@ most 1 MiB) and **8 active writes** can be in flight at once, each fronted by a
 waiting channel of the same size.
 
 Separate concurrency limits alone are not enough to protect reads. In a
-saturation benchmark using Feuer's `DataFile` with an observed mixed read-size
-distribution (32 concurrent whole-read callers) alongside continuous 1-MiB
-writers, cutting write concurrency from eight down to one still consumed 90% of
-write throughput and reduced read throughput by 35%:
+saturation benchmark on an EC2 `m8gd.8xlarge` local NVMe SSD (direct I/O,
+Feuer's `DataFile`, 32 concurrent whole-read callers on an observed mixed
+read-size distribution alongside continuous 1-MiB writers), cutting write
+concurrency from eight down to one still consumed 90% of write throughput and
+reduced read throughput by 35%:
 
 - **Read-only:** 3,879 MB/s reads, 31.9 ms read p99.
 - **1 unpaced writer:** 2,521 MB/s reads, 1,570 MB/s writes, 66.4 ms read p99.
