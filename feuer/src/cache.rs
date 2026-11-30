@@ -118,9 +118,10 @@ pub enum CacheOpenError {
 
 /// Settings and optional resources used to open a [`Cache`].
 ///
-/// Created by [`Cache::builder`]. Set a positive memory capacity before calling
-/// [`open`](Self::open). Disk caching is disabled by default. Settings are validated
-/// when opening. Defaults use no-op metrics, dedicated I/O queues,
+/// Created by [`Cache::builder`]. Both memory and disk caching default to zero
+/// capacity (disabled). Zero memory capacity disables in-memory caching while
+/// preserving disk caching (when enabled) and concurrent fetch sharing. Settings
+/// are validated when opening. Defaults use no-op metrics, dedicated I/O queues,
 /// and [`FetchCostScorer`] for both tiers.
 pub struct CacheBuilder<'a> {
     directory: PathBuf,
@@ -141,7 +142,7 @@ pub struct CacheBuilder<'a> {
 }
 
 impl<'a> CacheBuilder<'a> {
-    /// Sets the memory eviction target in bytes. Must be positive.
+    /// Sets the memory eviction target in bytes. Defaults to zero, which disables memory caching.
     pub fn memory_capacity(mut self, bytes: u64) -> Self {
         self.memory_capacity = bytes;
         self
@@ -205,9 +206,6 @@ impl<'a> CacheBuilder<'a> {
     }
 
     pub(super) fn resolve_config(&self) -> Result<CacheConfig, CacheConfigError> {
-        if self.memory_capacity == 0 {
-            return Err(CacheConfigError::InvalidMemoryCapacity);
-        }
         let memory_shard_count = self
             .memory_shard_count
             .map(Ok)
@@ -290,7 +288,8 @@ impl<'a> CacheBuilder<'a> {
     }
 
     /// Filters memory admission for explicit inserts, fetched objects, and disk-hit promotions.
-    /// Defaults to accepting all objects. Disk admission is independent.
+    /// Defaults to accepting all objects. Disabled memory caching ignores this filter.
+    /// Disk admission is independent.
     ///
     /// Receives the key hash, payload length in bytes (possibly zero), and shared request history.
     /// Lookups record demand before admission. Explicit inserts record no demand.
@@ -394,8 +393,8 @@ impl<'a> CacheBuilder<'a> {
 }
 
 impl Cache {
-    /// Starts configuring a memory-only cache. Set its memory capacity, then call
-    /// [`CacheBuilder::open`]. Enable disk caching by setting a nonzero disk capacity.
+    /// Starts configuring a cache with memory and disk caching disabled by default.
+    /// Set memory or disk capacity, then call [`CacheBuilder::open`].
     pub fn builder<'a>() -> CacheBuilder<'a> {
         let scorer = Arc::new(FetchCostScorer::default());
         CacheBuilder {
@@ -481,6 +480,16 @@ impl Cache {
         self.insert_by_hash(object_key, &bytes, memory_charge);
     }
 
+    fn memory_enabled(&self) -> bool {
+        self.inner.config.memory_capacity() != 0
+    }
+
+    fn get_from_memory(&self, object_key: &ObjectKeyHash) -> Option<Bytes> {
+        self.memory_enabled()
+            .then(|| self.inner.memory.get(object_key))
+            .flatten()
+    }
+
     fn allows_admission(
         &self,
         filter: &Option<Box<AdmissionFilter>>,
@@ -495,12 +504,14 @@ impl Cache {
     }
 
     fn insert_by_hash(&self, object_key: ObjectKeyHash, bytes: &Bytes, memory_charge: usize) {
-        let duplicate = self.allows_admission(
-            &self.inner.memory_admission_filter,
-            &self.inner.metrics.memory_admission_filter,
-            &object_key,
-            bytes,
-        ) && !self.inner.memory.insert(object_key, bytes.clone(), memory_charge);
+        let duplicate = self.memory_enabled()
+            && self.allows_admission(
+                &self.inner.memory_admission_filter,
+                &self.inner.metrics.memory_admission_filter,
+                &object_key,
+                bytes,
+            )
+            && !self.inner.memory.insert(object_key, bytes.clone(), memory_charge);
         #[cfg(not(all(target_os = "linux", feature = "disk")))]
         let _ = duplicate;
         #[cfg(all(target_os = "linux", feature = "disk"))]
@@ -629,7 +640,7 @@ impl Cache {
         self.inner.memory.access_histories().record_request(&object_key);
         let request_id = self.trace_request_start(object_key).await;
         let started = Instant::now();
-        let (outcome, result) = if let Some(bytes) = self.inner.memory.get(&object_key) {
+        let (outcome, result) = if let Some(bytes) = self.get_from_memory(&object_key) {
             (LookupOutcome::MemoryHit, Ok(bytes))
         } else {
             let fetch = PendingFetch::<E>::join(&self.inner.pending_fetches, object_key);
@@ -663,7 +674,7 @@ impl Cache {
         object_key: ObjectKeyHash,
         should_fall_through: impl FnOnce() -> bool,
     ) -> (LookupOutcome, Option<Bytes>) {
-        if let Some(bytes) = self.inner.memory.get(&object_key) {
+        if let Some(bytes) = self.get_from_memory(&object_key) {
             return (LookupOutcome::MemoryHit, Some(bytes));
         }
         #[cfg(not(all(target_os = "linux", feature = "disk")))]
@@ -672,12 +683,14 @@ impl Cache {
         if let Some(disk) = &self.inner.disk
             && let Some((bytes, buffer_capacity)) = disk.get_with_fallthrough(&object_key, should_fall_through).await
         {
-            if self.allows_admission(
-                &self.inner.memory_admission_filter,
-                &self.inner.metrics.memory_admission_filter,
-                &object_key,
-                &bytes,
-            ) {
+            if self.memory_enabled()
+                && self.allows_admission(
+                    &self.inner.memory_admission_filter,
+                    &self.inner.metrics.memory_admission_filter,
+                    &object_key,
+                    &bytes,
+                )
+            {
                 self.inner.memory.insert(object_key, bytes.clone(), buffer_capacity);
             }
             return (LookupOutcome::DiskHit, Some(bytes));
@@ -720,6 +733,7 @@ impl Cache {
         {
             self.inner.metrics.disk_write_already_covered.increase(1);
             if fell_through
+                && self.memory_enabled()
                 && self.allows_admission(
                     &self.inner.memory_admission_filter,
                     &self.inner.metrics.memory_admission_filter,
@@ -1316,5 +1330,27 @@ mod tests {
         assert_eq!(cached.as_ptr(), payload.as_ptr());
         assert_ne!(returned.as_ptr(), cached.as_ptr());
         assert_eq!(cache.inner.memory.used_bytes(), payload.len() as u64);
+    }
+
+    #[tokio::test]
+    async fn zero_memory_capacity_serves_disk_without_promoting_to_memory() {
+        let (_directory, cache) = cache(0);
+        let key = String::from("object");
+        let payload = Bytes::from_static(b"disk-only");
+        assert_eq!(
+            cache
+                .get_or_fetch(&key, {
+                    let payload = payload.clone();
+                    move || async move { Ok::<_, Infallible>(payload) }
+                })
+                .await
+                .unwrap(),
+            payload
+        );
+        cache.inner.disk.as_ref().unwrap().flush_writes().await;
+        assert_eq!(cache.inner.memory.used_bytes(), 0);
+        assert_eq!(cache.get(&key).await, Some(payload));
+        assert_eq!(cache.inner.memory.used_bytes(), 0);
+        assert_eq!(cache.inner.memory.buffer_pool().idle_bytes(), 0);
     }
 }

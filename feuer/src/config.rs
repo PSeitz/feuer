@@ -12,9 +12,8 @@ use thiserror::Error;
 /// Nonzero capacity must be at least 2 MiB. Changing the file capacity invalidates disk entries.
 /// Zero disables the disk tier.
 /// When disk is disabled, `directory`, `file_name`, and `payload_version` are unused.
-/// `memory_capacity` must be positive. It is a soft eviction target divided among the in-memory shards.
-/// Oversized entries can make entry allocation charges exceed it. Applications using zero memory
-/// capacity to disable caching should bypass cache construction.
+/// `memory_capacity` is a soft eviction target divided among the in-memory shards. Zero disables
+/// the memory tier. Oversized entries can make entry allocation charges exceed a nonzero target.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CacheConfig {
     pub(super) directory: PathBuf,
@@ -71,6 +70,7 @@ impl CacheConfig {
     }
 
     /// Returns the soft memory eviction target for entry allocation charges in bytes.
+    /// Zero disables the memory tier.
     pub const fn memory_capacity(&self) -> u64 {
         self.memory_capacity
     }
@@ -82,9 +82,6 @@ pub enum CacheConfigError {
     /// The backing filename contains a path, NUL bytes, or the reserved `.feuer.` prefix.
     #[error("cache file name must be a single filename without NUL bytes or the reserved .feuer. prefix")]
     InvalidFileName,
-    /// The configured memory eviction target must be positive.
-    #[error("memory capacity must be greater than zero")]
-    InvalidMemoryCapacity,
     /// The payload version must be a nonnegative integer that fits in `u64`.
     #[error("payload version must be a nonnegative number fitting u64; check FEUER_PAYLOAD_VERSION")]
     InvalidPayloadVersion,
@@ -135,7 +132,7 @@ mod tests {
 
     #[test]
     fn memory_shard_count() {
-        for (capacity, expected) in [(1, 1), (100 * 1024 * 1024 * 1024, 12)] {
+        for (capacity, expected) in [(0, 1), (1, 1), (100 * 1024 * 1024 * 1024, 12)] {
             assert_eq!(
                 builder()
                     .memory_capacity(capacity)

@@ -21,17 +21,16 @@ fn builder_validates_settings_at_open_before_creating_files() {
     let directory = tempdir().unwrap();
     let unused_directory = directory.path().join("unused");
     for (builder, expected) in [
-        (Cache::builder(), CacheConfigError::InvalidMemoryCapacity),
         (
-            Cache::builder().memory_capacity(1).file_name("../objects"),
+            Cache::builder().file_name("../objects"),
             CacheConfigError::InvalidFileName,
         ),
         (
-            Cache::builder().memory_capacity(1).access_count_half_life(0),
+            Cache::builder().access_count_half_life(0),
             CacheConfigError::InvalidAccessCountHalfLife,
         ),
         (
-            Cache::builder().memory_capacity(1).reclaim_sample_size(0),
+            Cache::builder().reclaim_sample_size(0),
             CacheConfigError::InvalidReclaimSampleSize,
         ),
     ] {
@@ -148,6 +147,96 @@ fn memory_only_builder_preserves_retention_scorer() {
         ready(cache.get_or_fetch(&index.to_string(), || async { Ok::<_, &str>(Bytes::from_static(b"x")) })).unwrap();
     }
     assert!(scorer.0.load(Ordering::Relaxed) > 0);
+}
+
+#[test]
+fn zero_memory_capacity_disables_memory_caching_without_runtime() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    assert!(Handle::try_current().is_err());
+    let admission_calls = Arc::new(AtomicUsize::new(0));
+    let admission_calls_clone = admission_calls.clone();
+    let cache = Cache::builder()
+        .with_memory_admission_filter(move |_, _, _| {
+            admission_calls_clone.fetch_add(1, Ordering::Relaxed);
+            true
+        })
+        .open()
+        .unwrap();
+    assert_eq!(cache.config().memory_capacity(), 0);
+    assert_eq!(cache.config().disk_capacity(), 0);
+
+    cache.insert("inserted", Bytes::from_static(b"payload"));
+    assert_eq!(ready(cache.get("inserted")), None);
+
+    let fetch_calls = Arc::new(AtomicUsize::new(0));
+    for _ in 0..2 {
+        let fetch_calls = fetch_calls.clone();
+        let cache_clone = cache.clone();
+        let bytes = ready(cache.get_or_fetch("fetched", move || async move {
+            fetch_calls.fetch_add(1, Ordering::Relaxed);
+            let mut buffer = cache_clone.allocate_buffer(7).unwrap();
+            buffer.as_mut().copy_from_slice(b"payload");
+            Ok::<_, &str>(buffer)
+        }))
+        .unwrap();
+        assert_eq!(bytes, Bytes::from_static(b"payload"));
+        drop(bytes);
+    }
+    assert_eq!(fetch_calls.load(Ordering::Relaxed), 2);
+    assert_eq!(admission_calls.load(Ordering::Relaxed), 0);
+    assert_eq!(ready(cache.get("fetched")), None);
+    assert_eq!(cache.inner.memory.used_bytes(), 0);
+    assert_eq!(cache.inner.memory.buffer_pool().idle_bytes(), 0);
+}
+
+#[tokio::test]
+async fn zero_memory_capacity_shares_concurrent_fetches() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use tokio::sync::Notify;
+
+    let cache = Cache::builder().open().unwrap();
+    let fetch_calls = Arc::new(AtomicUsize::new(0));
+    let started = Arc::new(Notify::new());
+    let release = Arc::new(Notify::new());
+
+    let first_cache = cache.clone();
+    let first_calls = fetch_calls.clone();
+    let first_started = started.clone();
+    let first_release = release.clone();
+    let first = tokio::spawn(async move {
+        first_cache
+            .get_or_fetch("shared", move || async move {
+                first_calls.fetch_add(1, Ordering::Relaxed);
+                first_started.notify_one();
+                first_release.notified().await;
+                Ok::<_, &str>(Bytes::from_static(b"payload"))
+            })
+            .await
+            .unwrap()
+    });
+    started.notified().await;
+
+    let second_cache = cache.clone();
+    let second_calls = fetch_calls.clone();
+    let second = tokio::spawn(async move {
+        second_cache
+            .get_or_fetch("shared", move || async move {
+                second_calls.fetch_add(1, Ordering::Relaxed);
+                Ok::<_, &str>(Bytes::from_static(b"other"))
+            })
+            .await
+            .unwrap()
+    });
+    tokio::task::yield_now().await;
+    release.notify_waiters();
+
+    let (first_bytes, second_bytes) = tokio::join!(first, second);
+    assert_eq!(first_bytes.unwrap(), Bytes::from_static(b"payload"));
+    assert_eq!(second_bytes.unwrap(), Bytes::from_static(b"payload"));
+    assert_eq!(fetch_calls.load(Ordering::Relaxed), 1);
+    assert_eq!(cache.get("shared").await, None);
+    assert_eq!(cache.inner.memory.used_bytes(), 0);
 }
 
 #[cfg(not(all(target_os = "linux", feature = "disk")))]
