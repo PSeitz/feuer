@@ -1353,7 +1353,8 @@ mod tests {
                 .unwrap(),
             payload
         );
-        cache.inner.disk.as_ref().unwrap().flush_writes().await;
+        wait_for_buffered(&cache, &key).await;
+        cache.inner.disk.as_ref().unwrap().flush().await.unwrap();
         assert_eq!(cache.inner.memory.used_bytes(), 0);
         assert_eq!(cache.get(&key).await, Some(payload));
         assert_eq!(cache.inner.memory.used_bytes(), 0);
