@@ -40,6 +40,20 @@ type FetchResult<E> = (LookupOutcome, Result<Bytes, GetOrFetchError<E>>);
 // Decides whether an object's payload may enter a cache tier.
 type AdmissionFilter = dyn Fn(&ObjectKeyHash, u64, &ObjectAccessHistories) -> bool + Send + Sync;
 
+fn never_fall_through() -> bool {
+    false
+}
+
+trait FetchOutput<E> {
+    fn into_bytes_and_memory_charge(self) -> Result<BytesAndMemoryCharge, E>;
+}
+
+impl<V: Into<BytesAndMemoryCharge>, E> FetchOutput<E> for Result<V, E> {
+    fn into_bytes_and_memory_charge(self) -> Result<BytesAndMemoryCharge, E> {
+        self.map(Into::into)
+    }
+}
+
 /// Bytes and the amount charged toward the cache's memory usage.
 ///
 /// Converting [`Bytes`] charges its length. Converting [`AlignedBuffer`] charges
@@ -589,7 +603,7 @@ impl Cache {
         Fut: Future<Output = Result<V, E>> + Send + 'static,
         V: Into<BytesAndMemoryCharge>,
     {
-        self.get_or_fetch_with_disk_fallthrough(object_key, || false, callback)
+        self.get_or_fetch_with_disk_fallthrough(object_key, never_fall_through, callback)
     }
 
     /// Like [`Self::get_or_fetch`], but may fetch from the source instead of a busy disk.
@@ -618,24 +632,20 @@ impl Cache {
         V: Into<BytesAndMemoryCharge>,
     {
         let object_key = self.hash_key(object_key);
-        async move {
-            self.get_or_fetch_by_hash(object_key, should_fall_through, move || async move {
-                callback().await.map(Into::into)
-            })
-            .await
-        }
+        self.get_or_fetch_by_hash(object_key, should_fall_through, callback)
     }
 
-    async fn get_or_fetch_by_hash<F, Fut, E>(
+    async fn get_or_fetch_by_hash<S, F, Fut, E>(
         &self,
         object_key: ObjectKeyHash,
-        should_fall_through: impl FnOnce() -> bool + Send + 'static,
+        should_fall_through: S,
         callback: F,
     ) -> Result<Bytes, GetOrFetchError<E>>
     where
+        S: FnOnce() -> bool + Send + 'static,
         E: Clone + Send + Sync + 'static,
         F: FnOnce() -> Fut + Send + 'static,
-        Fut: Future<Output = Result<BytesAndMemoryCharge, E>> + Send + 'static,
+        Fut: Future<Output: FetchOutput<E>> + Send + 'static,
     {
         self.inner.memory.access_histories().record_request(&object_key);
         let request_id = self.trace_request_start(object_key).await;
@@ -647,8 +657,8 @@ impl Cache {
             let result = fetch
                 .result
                 .get_or_init(|| {
-                    let cache = self.clone();
-                    async move { cache.fetch(object_key, should_fall_through, callback).await }
+                    self.clone()
+                        .fetch(object_key, should_fall_through, callback)
                         .boxed()
                         .shared()
                 })
@@ -700,15 +710,11 @@ impl Cache {
 
     /// Looks up the object in memory, then disk if configured, before invoking the source callback.
     /// The memory recheck handles insertions before this caller joined the registry.
-    async fn fetch<F, Fut, E>(
-        &self,
-        object_key: ObjectKeyHash,
-        should_fall_through: impl FnOnce() -> bool,
-        callback: F,
-    ) -> FetchResult<E>
+    async fn fetch<S, F, Fut, E>(self, object_key: ObjectKeyHash, should_fall_through: S, callback: F) -> FetchResult<E>
     where
+        S: FnOnce() -> bool,
         F: FnOnce() -> Fut,
-        Fut: Future<Output = Result<BytesAndMemoryCharge, E>>,
+        Fut: Future<Output: FetchOutput<E>>,
     {
         let mut fell_through = false;
         let (outcome, bytes) = self
@@ -721,7 +727,7 @@ impl Cache {
             return (outcome, Ok(bytes));
         }
 
-        let BytesAndMemoryCharge { bytes, memory_charge } = match callback().await {
+        let BytesAndMemoryCharge { bytes, memory_charge } = match callback().await.into_bytes_and_memory_charge() {
             Ok(result) => result,
             Err(error) => {
                 return (LookupOutcome::CallbackError, Err(GetOrFetchError::Callback(error)));
