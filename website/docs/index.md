@@ -4,7 +4,7 @@ slug: /
 sidebar_position: 1
 ---
 
-![Feuer — cost-aware tiered cache](https://raw.githubusercontent.com/PSeitz/feuer/main/full_logo.svg?v=cfeda6a)
+![Feuer — cost-aware tiered cache](https://raw.githubusercontent.com/feuer-rs/feuer/main/full_logo.svg?v=cfeda6a)
 
 Feuer caches immutable objects in memory and on disk. On a cache miss, it calls your function to fetch or compute the object.
 
@@ -34,4 +34,4 @@ Concurrent requests for the same key and callback error type share in-flight dis
 - [Eviction and admission](eviction.md): cost-aware scoring, admission filters, access history, and tuning.
 - [Observability](observability.md): `mixtrics` metrics, recovery logs, and access-trace capture for replay.
 - [Architecture explorer](pathname:///architecture.html) · [I/O queue explorer](pathname:///queues.html): interactive walkthroughs of the internals.
-- [API reference](https://docs.rs/feuer) · [crates.io](https://crates.io/crates/feuer) · [Source code](https://github.com/PSeitz/feuer).
+- [API reference](https://docs.rs/feuer) · [crates.io](https://crates.io/crates/feuer) · [Source code](https://github.com/feuer-rs/feuer).

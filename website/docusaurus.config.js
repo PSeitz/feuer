@@ -11,7 +11,7 @@ export default {
       docs: {
         routeBasePath: '/',
         sidebarPath: './sidebars.js',
-        editUrl: 'https://github.com/PSeitz/feuer/edit/main/website/',
+        editUrl: 'https://github.com/feuer-rs/feuer/edit/main/website/',
       },
       blog: false,
     }],
@@ -21,14 +21,14 @@ export default {
       title: 'Feuer',
       logo: {
         alt: 'Feuer flaming horse',
-        src: 'https://raw.githubusercontent.com/PSeitz/feuer/main/horse_logo.svg',
+        src: 'https://raw.githubusercontent.com/feuer-rs/feuer/main/horse_logo.svg',
       },
       items: [
         { type: 'docSidebar', sidebarId: 'docs', label: 'Guide', position: 'left' },
         { href: 'pathname:///architecture.html', label: 'Architecture', position: 'left', target: '_self' },
         { href: 'pathname:///queues.html', label: 'I/O Queues', position: 'left', target: '_self' },
         { href: 'https://docs.rs/feuer', label: 'API', position: 'right' },
-        { href: 'https://github.com/PSeitz/feuer', label: 'GitHub', position: 'right' },
+        { href: 'https://github.com/feuer-rs/feuer', label: 'GitHub', position: 'right' },
       ],
     },
     prism: {

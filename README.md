@@ -1,6 +1,6 @@
 # Feuer
 
-![Feuer — cost-aware tiered cache, with a flaming horse logo](https://raw.githubusercontent.com/PSeitz/feuer/main/full_logo.svg?v=cfeda6a)
+![Feuer — cost-aware tiered cache, with a flaming horse logo](https://raw.githubusercontent.com/feuer-rs/feuer/main/full_logo.svg?v=cfeda6a)
 
 [Guide](https://feuer-rs.github.io/) · [API reference](https://docs.rs/feuer) · [crates.io](https://crates.io/crates/feuer)
 

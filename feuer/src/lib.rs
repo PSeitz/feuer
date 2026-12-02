@@ -1,4 +1,4 @@
-//! ![Feuer — cost-aware tiered cache, with a flaming horse logo](https://raw.githubusercontent.com/PSeitz/feuer/main/full_logo.svg?v=cfeda6a)
+//! ![Feuer — cost-aware tiered cache, with a flaming horse logo](https://raw.githubusercontent.com/feuer-rs/feuer/main/full_logo.svg?v=cfeda6a)
 //!
 //! Feuer caches immutable objects in memory and on disk.
 //!
@@ -140,8 +140,8 @@
 //! through [`CacheBuilder`].
 
 #![cfg_attr(docsrs, feature(doc_cfg))]
-#![doc(html_logo_url = "https://raw.githubusercontent.com/PSeitz/feuer/main/horse_logo_outline.svg")]
-#![doc(html_favicon_url = "https://raw.githubusercontent.com/PSeitz/feuer/main/horse_logo_outline.svg")]
+#![doc(html_logo_url = "https://raw.githubusercontent.com/feuer-rs/feuer/main/horse_logo_outline.svg")]
+#![doc(html_favicon_url = "https://raw.githubusercontent.com/feuer-rs/feuer/main/horse_logo_outline.svg")]
 
 mod access_trace;
 mod cache;

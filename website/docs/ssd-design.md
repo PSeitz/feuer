@@ -52,7 +52,7 @@ Since every write is best-effort, we can take the liberty of packing small objec
 Larger objects reserve consecutive whole 1-MiB chunks so every entry's payload occupies one
 contiguous disk byte range. Metadata lives in separate 1-MiB metadata chunks
 organized into 4-KiB pages (see the
-[on-disk format specification](https://github.com/PSeitz/feuer/blob/main/format.md)).
+[on-disk format specification](https://github.com/feuer-rs/feuer/blob/main/format.md)).
 
 ```text
 Small objects share a chunk       A large object spans chunks
@@ -64,13 +64,13 @@ Small objects share a chunk       A large object spans chunks
 
 Splitting 1-MiB writes into 64-KiB requests during mixed reads showed no consistent read-throughput benefit in the tested workloads.
 
-[Write-size comparison during reads](https://github.com/PSeitz/feuer/blob/main/experiments/ssd/local-ssd-write-chunks-20260926/RESULT.md)
+[Write-size comparison during reads](https://github.com/feuer-rs/feuer/blob/main/experiments/ssd/local-ssd-write-chunks-20260926/RESULT.md)
 
 In a sequential write-size test at QD1,
 increasing request size from 4 KiB to 256 KiB raised throughput from 217 MB/s to
 1,829 MB/s, where throughput plateaued through 1 MiB.
 
-[Transfer-size results](https://github.com/PSeitz/feuer/blob/main/experiments/ssd/local-ssd-benchmark-20260919/RESULT.md)
+[Transfer-size results](https://github.com/feuer-rs/feuer/blob/main/experiments/ssd/local-ssd-benchmark-20260919/RESULT.md)
 
 ## Appendix: Pacing writes under read pressure
 
@@ -109,4 +109,4 @@ At 1 GiB/s, read throughput matches the read-only baseline and p99 stays close
 These numbers are from one NVMe drive class under sustained saturation. Your
 mileage will vary with request sizes, traffic shape, and SSD model. You can run
 your own size mix with the
-[read/write storage benchmark](https://github.com/PSeitz/feuer/blob/main/feuer-storage/read-write-benchmark.md).
+[read/write storage benchmark](https://github.com/feuer-rs/feuer/blob/main/feuer-storage/read-write-benchmark.md).

@@ -47,7 +47,7 @@ aggregated. Use separate registries if you want them split out.
 
 For the full list (including memory eviction, buffer pools, write queues, and
 read queue waits), see
-[`metrics.md`](https://github.com/PSeitz/feuer/blob/main/metrics.md).
+[`metrics.md`](https://github.com/feuer-rs/feuer/blob/main/metrics.md).
 
 ## Recovery logs
 
@@ -81,9 +81,9 @@ let cache = feuer::Cache::builder()
   without waiting. Make sure you wait for your callback to finish before
   shutting down the runtime.
 
-See [`trace_to_disk.rs`](https://github.com/PSeitz/feuer/blob/main/feuer/examples/trace_to_disk.rs)
+See [`trace_to_disk.rs`](https://github.com/feuer-rs/feuer/blob/main/feuer/examples/trace_to_disk.rs)
 for a working example,
-[`access-trace.md`](https://github.com/PSeitz/feuer/blob/main/access-trace.md)
+[`access-trace.md`](https://github.com/feuer-rs/feuer/blob/main/access-trace.md)
 for the `FETR v1` format, and
-[`feuer-replay`](https://github.com/PSeitz/feuer/blob/main/feuer-replay/README.md)
+[`feuer-replay`](https://github.com/feuer-rs/feuer/blob/main/feuer-replay/README.md)
 for replaying traces.

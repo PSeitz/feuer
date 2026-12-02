@@ -92,7 +92,7 @@ let predicates = Cache::builder()
     .open()?;
 ```
 
-See the full [shared I/O queues example](https://github.com/PSeitz/feuer/blob/main/feuer/examples/shared_io_objects.rs).
+See the full [shared I/O queues example](https://github.com/feuer-rs/feuer/blob/main/feuer/examples/shared_io_objects.rs).
 
 ## Platform support and requirements
 
@@ -113,4 +113,4 @@ Lookups take any borrowed `Hash` key (strings, tuples, structs). Feuer hashes ke
 - Bump `.payload_version(n)` (or `FEUER_PAYLOAD_VERSION`) when you change your payload format or key hashing, so old disk entries get cleared on open.
 - Disk writes and recovery are best-effort. Your source still needs to serve objects after eviction or a restart.
 
-Next: [Disk I/O](ssd-design.md), [Eviction and admission](eviction.md), [Observability](observability.md), [key hashing](https://github.com/PSeitz/feuer/blob/main/key-hashing.md), [disk format](https://github.com/PSeitz/feuer/blob/main/format.md), or the [API docs](https://docs.rs/feuer).
+Next: [Disk I/O](ssd-design.md), [Eviction and admission](eviction.md), [Observability](observability.md), [key hashing](https://github.com/feuer-rs/feuer/blob/main/key-hashing.md), [disk format](https://github.com/feuer-rs/feuer/blob/main/format.md), or the [API docs](https://docs.rs/feuer).

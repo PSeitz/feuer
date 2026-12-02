@@ -6,7 +6,7 @@ const websiteDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '.
 const repoRoot = path.resolve(websiteDir, '..');
 const staticDir = path.join(websiteDir, 'static');
 
-const FEUER_BLOB = 'https://github.com/PSeitz/feuer/blob/main/';
+const FEUER_BLOB = 'https://github.com/feuer-rs/feuer/blob/main/';
 const FOYER_BLOB = 'https://github.com/foyer-rs/foyer/blob/main/';
 
 fs.mkdirSync(staticDir, { recursive: true });

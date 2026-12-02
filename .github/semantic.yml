@@ -25,4 +25,4 @@ types:
   - chore
   - revert
 
-targetUrl: https://github.com/PSeitz/feuer/blob/main/.github/semantic.yml
+targetUrl: https://github.com/feuer-rs/feuer/blob/main/.github/semantic.yml
