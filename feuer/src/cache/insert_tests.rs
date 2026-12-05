@@ -21,6 +21,7 @@ fn insert_needs_no_runtime_and_records_no_lookup_demand() {
         assert_eq!(cache.inner.memory.get(&cache.hash_key(&key)), Some(bytes));
     }
     assert_eq!(cache.inner.memory.used_bytes(), 7);
+    assert_eq!(value(&registry, "feuer_insert_size_bytes", &[]), 2.0);
     assert_eq!(
         cache
             .get(&("object".to_owned(), 100u64..200))
@@ -30,11 +31,17 @@ fn insert_needs_no_runtime_and_records_no_lookup_demand() {
         b"payload"[..]
     );
     assert_eq!(cache.inner.memory.access_histories().request_count(), 1);
+    assert_eq!(value(&registry, "feuer_insert_size_bytes", &[]), 2.0);
 }
 
 #[test]
 fn insert_preserves_buffer_charge_and_duplicate_memory_entry() {
-    let cache = Cache::builder().memory_capacity(1 << 20).open().unwrap();
+    let (registry, backend) = registry();
+    let cache = Cache::builder()
+        .memory_capacity(1 << 20)
+        .with_metrics(&backend)
+        .open()
+        .unwrap();
     let mut buffer = cache.allocate_buffer(4).unwrap();
     buffer.as_mut().copy_from_slice(b"abcd");
     let address = buffer.as_ref().as_ptr();
@@ -43,6 +50,14 @@ fn insert_preserves_buffer_charge_and_duplicate_memory_entry() {
     assert_eq!(cache.inner.memory.used_bytes(), capacity as u64);
     cache.insert("object", Bytes::from_static(b"abcd"));
     assert_eq!(cache.inner.memory.used_bytes(), capacity as u64);
+    let insert_sizes = registry
+        .gather()
+        .into_iter()
+        .find(|family| family.name() == "feuer_insert_size_bytes")
+        .unwrap();
+    let histogram = insert_sizes.get_metric()[0].get_histogram();
+    assert_eq!(histogram.get_sample_count(), 2);
+    assert_eq!(histogram.get_sample_sum(), 8.0);
     let hit = cache
         .get_or_fetch("object", || async { Err::<Bytes, _>("must hit memory") })
         .now_or_never()

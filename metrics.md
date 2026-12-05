@@ -2,7 +2,7 @@
 
 Use `Cache::builder().memory_capacity(bytes).with_metrics(&metrics_registry).open()`
 with a `mixtrics::metrics::BoxedRegistry`. This registers the public lookup,
-admission-filter and memory metrics, plus disk I/O, disk-cache and disk-write metrics when disk is enabled.
+insert-size, admission-filter and memory metrics, plus disk I/O, disk-cache and disk-write metrics when disk is enabled.
 On Linux, `.with_io_queues(io_queues)` independently selects shared I/O queues.
 Omitting it gives the cache its own queues. Omitting `.with_metrics(...)` disables metrics.
 The application owns the registry and installs its exporter.
@@ -42,6 +42,23 @@ not once per execution. Callback outcomes do not measure source invocation count
 Use lookup counters for request-weighted hit ratios and lookup byte counters for
 byte-weighted hit ratios. Memory-tier counters also include internal memory
 operations. Use the public lookup counters to measure caller-visible behavior.
+
+## Insert sizes
+
+`feuer_insert_size_bytes` is a histogram with no labels, recording the payload
+byte length of each object submitted for cache insertion. It records once per
+explicit `Cache::insert` call and once per completed source callback before
+admission filters run, regardless of how many waiters share a fetch or whether
+a tier accepts the entry. It measures payload length rather than `AlignedBuffer`
+capacity, and excludes disk-hit promotions, disk-fallthrough fetches of
+already-indexed disk entries, failed callbacks and canceled fetches.
+
+Buckets double from 1 KiB through 1 GiB, matching `feuer_disk_read_size_bytes`.
+For the p95 inserted payload size in bytes:
+
+```promql
+histogram_quantile(0.95, sum by (le) (rate(feuer_insert_size_bytes_bucket[5m])))
+```
 
 ## Admission filters
 

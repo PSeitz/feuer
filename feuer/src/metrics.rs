@@ -20,6 +20,7 @@ pub(crate) struct LookupMetrics {
     outcome_counts: [BoxedCounter; 5],
     success_durations: [[BoxedHistogram; 5]; 2],
     served_bytes: [BoxedCounter; 3],
+    insert_size: BoxedHistogram,
     pub(crate) memory_admission_filter: [BoxedCounter; 2],
     #[cfg(all(target_os = "linux", feature = "disk"))]
     pub(crate) disk_admission_filter: [BoxedCounter; 2],
@@ -46,6 +47,12 @@ impl LookupMetrics {
             "feuer_lookup_bytes_total".into(),
             "Object payload bytes returned by successful Feuer lookups".into(),
             &["source"],
+        );
+        let insert_size = registry.register_histogram_vec_with_buckets(
+            "feuer_insert_size_bytes".into(),
+            "Payload bytes of objects submitted for Feuer cache insertion, before admission filters".into(),
+            &[],
+            Buckets::exponential(1024.0, 2.0, 21),
         );
         let admission_filter = registry.register_counter_vec(
             "feuer_admission_filter_total".into(),
@@ -76,7 +83,12 @@ impl LookupMetrics {
                     .map(|size_range| duration.histogram(&[outcome.into(), size_range.into()]))
             }),
             served_bytes: ["memory", "disk", "callback"].map(|label| served_bytes.counter(&[label.into()])),
+            insert_size: insert_size.histogram(&[]),
         }
+    }
+
+    pub(crate) fn record_insert_size(&self, bytes: u64) {
+        self.insert_size.record(bytes as f64);
     }
 
     /// Records `elapsed` only for successful disk hits and callbacks.

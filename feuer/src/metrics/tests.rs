@@ -121,3 +121,35 @@ fn lookup_bytes_record_all_successes_but_latency_excludes_memory_hits() {
         )
     }));
 }
+
+#[test]
+fn insert_size_histogram_uses_doubling_buckets_without_labels() {
+    let (registry, backend) = registry();
+    let metrics = LookupMetrics::new(&backend);
+
+    metrics.record_insert_size(0);
+    metrics.record_insert_size(17);
+    metrics.record_insert_size(4096);
+    metrics.record_insert_size(1 << 30);
+
+    let family = registry
+        .gather()
+        .into_iter()
+        .find(|family| family.name() == "feuer_insert_size_bytes")
+        .unwrap();
+    assert_eq!(family.get_metric().len(), 1);
+    assert!(family.get_metric()[0].get_label().is_empty());
+
+    let histogram = family.get_metric()[0].get_histogram();
+    assert_eq!(histogram.get_sample_count(), 4);
+    assert_eq!(histogram.get_sample_sum(), (17 + 4096 + (1u64 << 30)) as f64);
+    assert_eq!(histogram.get_bucket().len(), 21);
+    for (bound, count) in [(1024.0, 2), (2048.0, 2), (4096.0, 3), ((1u64 << 30) as f64, 4)] {
+        let bucket = histogram
+            .get_bucket()
+            .iter()
+            .find(|bucket| bucket.upper_bound() == bound)
+            .unwrap();
+        assert_eq!(bucket.cumulative_count(), count, "bound {bound}");
+    }
+}

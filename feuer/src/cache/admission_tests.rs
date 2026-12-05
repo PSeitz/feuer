@@ -141,6 +141,7 @@ fn rejected_shared_fetch_runs_admission_once_and_errors_skip_admission() {
     );
     assert_eq!(calls.load(Ordering::Relaxed), 1);
     assert_filter_counts(&registry, "memory", 0, 1);
+    assert_eq!(value(&registry, "feuer_insert_size_bytes", &[]), 1.0);
 }
 
 #[cfg(all(target_os = "linux", feature = "disk"))]

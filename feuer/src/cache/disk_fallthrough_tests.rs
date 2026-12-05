@@ -65,6 +65,7 @@ async fn fallthrough_callbacks_are_not_called_without_disk_pressure() {
             value(&registry, "feuer_lookup_total", &[("outcome", "memory_hit")]),
             1.0
         );
+        assert_eq!(value(&registry, "feuer_insert_size_bytes", &[]), 1.0);
 
         let object = "whole object";
         let bytes = Bytes::from_static(b"object");

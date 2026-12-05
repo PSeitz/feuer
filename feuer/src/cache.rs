@@ -518,6 +518,7 @@ impl Cache {
     }
 
     fn insert_by_hash(&self, object_key: ObjectKeyHash, bytes: &Bytes, memory_charge: usize) {
+        self.inner.metrics.record_insert_size(bytes.len() as u64);
         let duplicate = self.memory_enabled()
             && self.allows_admission(
                 &self.inner.memory_admission_filter,
