@@ -187,7 +187,7 @@ On other platforms:
 cargo test -p feuer -p feuer-memory -p feuer-historian -p feuer-utils
 ```
 
-For internals, see the [architecture](architecture.html), [I/O queues](queues.html),
+For internals, see the [architecture](https://feuer-rs.github.io/architecture), [I/O queues](https://feuer-rs.github.io/queues),
 [disk format](format.md), and [implementation status](implementation-status.md).
 See [timed SSD replay](timed-replay.md), the
 [storage read/write benchmark](feuer-storage/read-write-benchmark.md), and the

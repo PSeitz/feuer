@@ -24,7 +24,7 @@ export default {
         src: 'https://raw.githubusercontent.com/feuer-rs/feuer/main/horse_logo.svg',
       },
       items: [
-        { type: 'docSidebar', sidebarId: 'docs', label: 'Guide', position: 'left' },
+        { to: '/', label: 'Guide', position: 'left', activeBaseRegex: '^/(?!architecture|queues)' },
         { to: '/architecture', label: 'Architecture', position: 'left' },
         { to: '/queues', label: 'I/O Queues', position: 'left' },
         { href: 'https://docs.rs/feuer', label: 'API', position: 'right' },

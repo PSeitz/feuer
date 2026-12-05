@@ -78,7 +78,7 @@ the target. The target is not an RSS limit.
   retaining independent files, capacities, indexes, pools, histories, and write queues.
   Shared queues allow 64 payload reads, 64 active read pieces, and 8 active writes.
 
-See [disk format](format.md), [queues](queues.html), and [metrics](metrics.md) for
+See [disk format](format.md), [queues](https://feuer-rs.github.io/queues), and [metrics](metrics.md) for
 layout, scheduling, and accounting details.
 
 ## Validation and remaining work

@@ -2,9 +2,7 @@
   "name": "feuer-website",
   "private": true,
   "scripts": {
-    "prestart": "node scripts/prepare-explorers.mjs",
     "start": "docusaurus start",
-    "prebuild": "node scripts/prepare-explorers.mjs",
     "build": "docusaurus build"
   },
   "dependencies": {

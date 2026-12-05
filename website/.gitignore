@@ -1,6 +1,3 @@
 node_modules/
 .docusaurus/
 build/
-src/generated/
-static/architecture.html
-static/queues.html

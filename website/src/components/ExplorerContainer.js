@@ -1,8 +1,16 @@
 import React, { useEffect, useRef } from 'react';
-import Layout from '@theme/Layout';
+import useBrokenLinks from '@docusaurus/useBrokenLinks';
 
-export default function ExplorerPage({ title, description, html }) {
+export function Detail(props) {
+  return <details {...props} />;
+}
+
+export default function ExplorerContainer({ className, anchors = [], children }) {
   const containerRef = useRef(null);
+  const brokenLinks = useBrokenLinks();
+  for (const id of anchors) {
+    brokenLinks.collectAnchor(id);
+  }
 
   useEffect(() => {
     const root = containerRef.current;
@@ -23,9 +31,9 @@ export default function ExplorerPage({ title, description, html }) {
     }
 
     const reveal = (hash) => {
-      if (!hash || hash.length < 2) return;
+      if (!hash || hash.length < 2) return false;
       const target = root.querySelector(`#${CSS.escape(hash.slice(1))}`);
-      if (!target) return;
+      if (!target) return false;
       for (let node = target; node && node !== root; node = node.parentElement) {
         if (node.tagName === 'DETAILS') node.open = true;
       }
@@ -33,6 +41,7 @@ export default function ExplorerPage({ title, description, html }) {
       if (target.tagName === 'DETAILS') {
         target.querySelector('summary')?.focus({ preventScroll: true });
       }
+      return true;
     };
 
     const onClick = (event) => {
@@ -47,29 +56,29 @@ export default function ExplorerPage({ title, description, html }) {
       ) {
         return;
       }
+      if (!reveal(link.hash)) return;
       event.preventDefault();
       if (window.location.hash !== link.hash) {
         window.history.pushState(null, '', link.hash);
       }
-      reveal(link.hash);
     };
 
     const onHashChange = () => reveal(window.location.hash);
 
-    root.addEventListener('click', onClick);
+    document.addEventListener('click', onClick);
     window.addEventListener('hashchange', onHashChange);
     if (window.location.hash) reveal(window.location.hash);
 
     return () => {
       if (collapse) collapse.removeEventListener('click', onCollapse);
-      root.removeEventListener('click', onClick);
+      document.removeEventListener('click', onClick);
       window.removeEventListener('hashchange', onHashChange);
     };
-  }, [html]);
+  }, []);
 
   return (
-    <Layout title={title} description={description}>
-      <div ref={containerRef} dangerouslySetInnerHTML={{ __html: html }} />
-    </Layout>
+    <div ref={containerRef} className={className}>
+      {children}
+    </div>
   );
 }
