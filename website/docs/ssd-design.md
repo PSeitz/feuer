@@ -41,7 +41,7 @@ For a real-world example, see
 which only falls through for large byte ranges (20 MB by default) and caps
 concurrent fall-through downloads with a semaphore (32 by default).
 
-See the [I/O queue explorer](pathname:///queues.html) for the full read,
+See the [I/O queue explorer](/queues) for the full read,
 fallthrough, and write-pacing pipeline.
 
 ## Write 1-MiB chunks

@@ -3,122 +3,199 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="color-scheme" content="dark">
-  <title>Feuer · Architecture explorer</title>
+  <meta name="color-scheme" content="light dark">
+  <title>Architecture · Feuer</title>
   <style>
-    :root { --bg: #101315; --panel: #181d20; --raised: #20272b; --border: #354047; --text: #edf0ef; --muted: #a5b2b8; --accent: #ffad78; --mint: #99d7bc; --blue: #9ec8ef; }
-    * { box-sizing: border-box; }
-    html { scroll-behavior: smooth; scroll-padding-top: 28px; }
-    body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.65 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
-    a { color: var(--blue); text-underline-offset: 4px; }
-    a:hover { color: var(--text); }
-    button, summary, a { -webkit-tap-highlight-color: transparent; }
-    button { font: inherit; cursor: pointer; }
-    :focus-visible { outline: 2px solid var(--accent); outline-offset: 5px; border-radius: 3px; }
-    .layout { display: grid; grid-template-columns: 224px minmax(0, 1fr); max-width: 1600px; margin: auto; }
-    aside { position: sticky; top: 0; align-self: start; height: 100vh; overflow-y: auto; border-right: 1px solid var(--border); padding: 35px 24px; display: flex; flex-direction: column; gap: 42px; }
-    .brand { display: flex; align-items: center; gap: 12px; color: var(--text); text-decoration: none; font-size: 23px; font-weight: 750; letter-spacing: -.8px; }
-    .brand-mark { display: grid; place-items: center; width: 34px; height: 38px; color: var(--bg); background: var(--accent); border-radius: 10px 10px 10px 2px; font-size: 23px; }
-    .eyebrow { color: var(--muted); font-size: 11px; font-weight: 650; letter-spacing: 1.7px; text-transform: uppercase; }
-    nav { display: grid; gap: 6px; margin-top: 14px; }
-    nav a { color: var(--muted); text-decoration: none; padding: 9px 10px; border-radius: 6px; font-size: 13px; }
-    nav a:hover { background: var(--raised); }
-    nav span { color: var(--accent); font: 11px ui-monospace, monospace; margin-right: 12px; }
-    .aside-note { margin-top: auto; color: var(--muted); font-size: 12px; }
-    .status { display: inline-flex; align-items: center; gap: 8px; }
-    .status::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--mint); }
-    main { min-width: 0; padding: 46px clamp(22px, 4vw, 64px) 30px; }
-    .header-line { display: flex; justify-content: space-between; gap: 16px; align-items: center; }
-    .tag { border: 1px solid var(--border); padding: 3px 10px; border-radius: 20px; color: var(--muted); font: 11px/1.6 ui-monospace, monospace; }
-    h1 { font-size: clamp(34px, 4.5vw, 56px); line-height: 1.12; letter-spacing: -2px; margin: 25px 0 18px; font-weight: 650; }
-    h1 span { color: var(--accent); }
-    .intro { color: var(--muted); max-width: 640px; font-size: 16px; margin: 0; }
-    .flow { border: 1px solid var(--border); border-radius: 12px; padding: 22px 26px; margin: 32px 0; background: linear-gradient(110deg, #202421, var(--panel)); }
-    .flow-header { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
-    .flow-header small { color: var(--muted); font-size: 12px; }
-    .flow-path { display: flex; align-items: center; gap: 18px; margin-top: 18px; }
-    .flow-path a { flex: 1; text-decoration: none; color: var(--text); border: 1px solid var(--border); background: var(--bg); padding: 13px 18px; border-radius: 8px; transition: border-color .15s; }
-    .flow-path a:hover { border-color: var(--accent); }
-    .flow-path strong { display: block; font-size: 15px; font-weight: 600; }
-    .flow-path small { display: block; color: var(--muted); font-size: 12px; }
-    .arrow { color: var(--muted); font: 11px/1.6 ui-monospace, monospace; text-align: center; }
-    .arrow b { display: block; color: var(--accent); font-size: 20px; font-weight: 400; }
-    .section-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin: 34px 0 18px; }
-    h2 { margin: 0; font-size: 18px; font-weight: 600; letter-spacing: -.3px; }
-    .hint { color: var(--muted); font-size: 12px; margin: 4px 0 0; }
-    #collapse { color: var(--muted); background: transparent; border: 1px solid var(--border); border-radius: 6px; padding: 6px 12px; font-size: 12px; white-space: nowrap; }
-    #collapse:hover { color: var(--text); border-color: var(--muted); }
-    .components { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
-    details { min-width: 0; }
-    details.component { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
-    details.component[open] { border-color: #65716f; }
-    summary { list-style: none; cursor: pointer; position: relative; }
-    summary::-webkit-details-marker { display: none; }
-    summary::after { content: "+"; color: var(--muted); position: absolute; right: 20px; top: 18px; font: 22px/1 ui-monospace, monospace; }
-    details[open] > summary::after { content: "−"; color: var(--accent); }
-    summary:hover { background: #ffffff04; }
-    .component > summary { padding: 22px 46px 22px 22px; }
-    .component > summary::after { top: 24px; }
-    .component-label { display: flex; align-items: center; gap: 10px; margin-bottom: 15px; }
-    .number { color: var(--accent); font: 12px ui-monospace, monospace; }
-    .crate { color: var(--muted); font: 11px ui-monospace, monospace; }
-    h3 { font-size: 21px; font-weight: 600; line-height: 1.35; letter-spacing: -.5px; margin: 0 0 9px; }
-    .description { display: block; color: var(--muted); font-size: 13px; line-height: 1.65; }
-    .child-count { display: block; color: var(--mint); font-size: 11px; margin-top: 17px; }
-    .component-body { padding: 0 16px 16px; }
-    .branch { border-top: 1px solid var(--border); }
-    .branch > summary { padding: 15px 36px 15px 6px; font-size: 14px; font-weight: 550; }
-    .branch > summary::after { right: 8px; top: 18px; font-size: 16px; }
-    .branch > summary small { display: block; font-size: 12px; color: var(--muted); font-weight: 400; margin-top: 3px; }
-    .content { padding: 0 6px 18px; font-size: 13px; color: #c2cdd1; }
-    .content p { margin: 0 0 12px; }
-    .content p:last-child { margin-bottom: 0; }
-    .content strong { color: var(--text); font-weight: 600; }
-    ul, ol { padding-left: 20px; margin: 10px 0 14px; }
-    li { padding-left: 3px; margin-bottom: 7px; }
-    code { color: #d8e4ea; font: .9em/1.6 ui-monospace, SFMono-Regular, Consolas, monospace; overflow-wrap: anywhere; }
-    .source { display: block; border-top: 1px dashed var(--border); margin-top: 15px; padding-top: 10px; font: 11px/1.8 ui-monospace, monospace; overflow-wrap: anywhere; }
-    .source::before { content: "↗ "; color: var(--accent); }
-    .deeper { border-left: 2px solid #52615a; background: #10131580; margin-top: 12px; }
-    .deeper > summary { padding: 10px 32px 10px 12px; font-size: 12px; color: var(--mint); }
-    .deeper > summary::after { font-size: 14px; top: 14px; right: 12px; }
-    .deeper > div { padding: 0 12px 12px; font-size: 12px; }
-    .callout { border-left: 2px solid var(--accent); padding: 4px 0 4px 12px; color: #dec3ae; }
-    .formula { display: block; padding: 12px; background: var(--bg); border-radius: 5px; margin: 12px 0; }
-    dl { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 12px; margin: 12px 0; }
-    dt { color: var(--muted); }
-    dd { margin: 0; color: var(--text); text-align: right; }
-    footer { border-top: 1px solid var(--border); margin-top: 32px; padding-top: 18px; color: var(--muted); font-size: 12px; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
-    footer a { color: var(--muted); }
-    @media (min-width: 1200px) { .component > summary { min-height: 215px; } }
-    @media (max-width: 950px) {
-      .layout { grid-template-columns: 180px minmax(0, 1fr); }
-      aside { padding: 28px 16px; }
-      .components { grid-template-columns: 1fr; }
-      .flow { padding: 20px; }
-      .flow-path { gap: 10px; }
-      .flow-path a { padding: 10px; }
+    .explorer-arch {
+      --exp-bg: var(--ifm-background-surface-color, #ffffff);
+      --exp-surface: var(--ifm-background-surface-color, #ffffff);
+      --exp-subtle: var(--ifm-color-emphasis-100, #f5f6f7);
+      --exp-hover: var(--ifm-hover-overlay, rgba(0, 0, 0, 0.04));
+      --exp-border: var(--ifm-color-emphasis-300, #dadde1);
+      --exp-border-subtle: var(--ifm-color-emphasis-200, #ebedf0);
+      --exp-border-strong: var(--ifm-color-emphasis-400, #bec3c9);
+      --exp-text: var(--ifm-font-color-base, #1c1e21);
+      --exp-body: var(--ifm-color-emphasis-800, #444950);
+      --exp-muted: var(--ifm-color-emphasis-700, #606770);
+      --exp-accent: #c94922;
+      --exp-accent-tint: #fdf2ee;
+      --exp-green: #1b7f4b;
+      --exp-link: var(--ifm-color-primary, #3578e5);
+      --exp-code-bg: var(--ifm-code-background, #f6f7f8);
+      --exp-code-border: rgba(0, 0, 0, 0.08);
+      --exp-callout-text: #7a3118;
+      --exp-font-sans: var(--ifm-font-family-base, system-ui, -apple-system, "Segoe UI", Roboto, Ubuntu, Cantarell, "Noto Sans", sans-serif);
+      --exp-font-mono: var(--ifm-font-family-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace);
+      color: var(--exp-text);
+      font: 15px/1.65 var(--exp-font-sans);
     }
-    @media (max-width: 650px) {
-      .layout { display: block; }
-      aside { position: static; height: auto; border-right: 0; border-bottom: 1px solid var(--border); padding: 18px 22px; }
-      aside nav, aside .nav-group, .aside-note { display: none; }
-      main { padding-top: 26px; }
-      h1 { letter-spacing: -1.4px; }
-      .header-line .tag { display: none; }
-      .flow-path { flex-direction: column; gap: 6px; align-items: stretch; }
-      .arrow { display: flex; justify-content: center; align-items: center; gap: 8px; }
-      .arrow b { transform: rotate(90deg); }
-      .flow-path a { padding: 10px 16px; }
-      .flow-header small { display: none; }
+    html[data-theme='dark'] .explorer-arch {
+      --exp-bg: var(--ifm-background-color, #1b1b1d);
+      --exp-surface: var(--ifm-background-surface-color, #242526);
+      --exp-subtle: #1f2023;
+      --exp-hover: var(--ifm-hover-overlay, rgba(255, 255, 255, 0.05));
+      --exp-border: var(--ifm-color-emphasis-200, #444950);
+      --exp-border-subtle: #32353a;
+      --exp-border-strong: var(--ifm-color-emphasis-300, #606770);
+      --exp-text: var(--ifm-font-color-base, #e3e3e3);
+      --exp-body: #d0d4d9;
+      --exp-muted: #9ea4ac;
+      --exp-accent: #ff8b5e;
+      --exp-accent-tint: rgba(255, 139, 94, 0.13);
+      --exp-green: #6cd4a0;
+      --exp-link: #6ca0f6;
+      --exp-code-bg: var(--ifm-code-background, rgba(255, 255, 255, 0.1));
+      --exp-code-border: rgba(255, 255, 255, 0.1);
+      --exp-callout-text: #f3c9b6;
     }
-    @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } * { transition: none !important; } }
+    .explorer-arch *, .explorer-arch *::before, .explorer-arch *::after { box-sizing: border-box; }
+    .explorer-arch [id] { scroll-margin-top: calc(var(--ifm-navbar-height, 0px) + 24px); }
+    .explorer-arch a { color: var(--exp-link); text-underline-offset: 3px; }
+    .explorer-arch a:hover { color: var(--exp-link); text-decoration: underline; }
+    .explorer-arch button, .explorer-arch summary, .explorer-arch a { -webkit-tap-highlight-color: transparent; }
+    .explorer-arch button { font: inherit; cursor: pointer; }
+    .explorer-arch :focus-visible { outline: 2px solid var(--exp-link); outline-offset: 3px; border-radius: 4px; }
+    .explorer-arch .layout { display: grid; grid-template-columns: 260px minmax(0, 1fr); min-height: calc(100vh - var(--ifm-navbar-height, 0px)); }
+    .explorer-arch aside { position: sticky; top: var(--ifm-navbar-height, 0px); align-self: start; height: calc(100vh - var(--ifm-navbar-height, 0px)); overflow-y: auto; border-right: 1px solid var(--exp-border-subtle); padding: 24px 16px; display: flex; flex-direction: column; gap: 28px; }
+    .explorer-arch .eyebrow { color: var(--exp-muted); font-size: 11px; font-weight: 600; letter-spacing: 1.4px; text-transform: uppercase; }
+    .explorer-arch aside .eyebrow { padding: 0 10px; }
+    .explorer-arch nav { display: grid; gap: 2px; margin-top: 10px; }
+    .explorer-arch nav a { color: var(--exp-muted); text-decoration: none; padding: 7px 10px; border-radius: 6px; font-size: 14px; font-weight: 500; transition: background-color .15s, color .15s; }
+    .explorer-arch nav a:hover { background: var(--exp-hover); color: var(--exp-text); text-decoration: none; }
+    .explorer-arch nav span { color: var(--exp-accent); font: 11px var(--exp-font-mono); margin-right: 10px; }
+    .explorer-arch .aside-note { margin-top: auto; padding: 14px 10px 0; border-top: 1px solid var(--exp-border-subtle); color: var(--exp-muted); font-size: 12px; }
+    .explorer-arch .aside-note p { margin: 6px 0 8px; }
+    .explorer-arch .status { display: inline-flex; align-items: center; gap: 8px; font-weight: 500; color: var(--exp-text); }
+    .explorer-arch .status::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--exp-green); }
+    .explorer-arch main { min-width: 0; width: 100%; max-width: 1180px; margin: 0 auto; padding: 36px clamp(20px, 4vw, 52px) 40px; }
+    .explorer-arch .header-line { display: flex; justify-content: space-between; gap: 16px; align-items: center; }
+    .explorer-arch .tag { border: 1px solid var(--exp-border); background: var(--exp-subtle); padding: 3px 10px; border-radius: 20px; color: var(--exp-muted); font: 11px/1.6 var(--exp-font-mono); }
+    .explorer-arch h1 { font-size: clamp(32px, 4vw, 48px); line-height: 1.15; letter-spacing: -1.4px; margin: 16px 0 14px; font-weight: 700; color: var(--exp-text); }
+    .explorer-arch h1 span { color: var(--exp-accent); }
+    .explorer-arch .intro { color: var(--exp-muted); max-width: 660px; font-size: 16px; line-height: 1.65; margin: 0; }
+    .explorer-arch .flow { border: 1px solid var(--exp-border); border-radius: 10px; padding: 20px 24px; margin: 28px 0; background: var(--exp-subtle); }
+    .explorer-arch .flow-header { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; align-items: baseline; }
+    .explorer-arch .flow-header small { color: var(--exp-muted); font-size: 12px; }
+    .explorer-arch .flow-path { display: flex; align-items: center; gap: 14px; margin-top: 16px; }
+    .explorer-arch .flow-path a { flex: 1; text-decoration: none; color: var(--exp-text); border: 1px solid var(--exp-border); background: var(--exp-surface); padding: 12px 16px; border-radius: 8px; transition: border-color .15s, box-shadow .15s; }
+    .explorer-arch .flow-path a:hover { border-color: var(--exp-link); color: var(--exp-text); text-decoration: none; }
+    .explorer-arch .flow-path strong { display: block; font-size: 15px; font-weight: 600; }
+    .explorer-arch .flow-path small { display: block; color: var(--exp-muted); font-size: 12px; margin-top: 2px; }
+    .explorer-arch .arrow { color: var(--exp-muted); font: 11px/1.5 var(--exp-font-mono); text-align: center; }
+    .explorer-arch .arrow b { display: block; color: var(--exp-accent); font-size: 18px; font-weight: 500; }
+    .explorer-arch .section-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin: 32px 0 16px; }
+    .explorer-arch h2 { margin: 0; font-size: 19px; font-weight: 600; letter-spacing: -.3px; color: var(--exp-text); }
+    .explorer-arch .hint { color: var(--exp-muted); font-size: 13px; margin: 3px 0 0; }
+    .explorer-arch #collapse { color: var(--exp-muted); background: var(--exp-surface); border: 1px solid var(--exp-border); border-radius: 6px; padding: 6px 12px; font-size: 12px; font-weight: 500; white-space: nowrap; transition: background-color .15s, color .15s, border-color .15s; }
+    .explorer-arch #collapse:hover { color: var(--exp-text); background: var(--exp-subtle); border-color: var(--exp-border-strong); }
+    .explorer-arch .components { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
+    .explorer-arch details { min-width: 0; }
+    .explorer-arch details.component { background: var(--exp-surface); border: 1px solid var(--exp-border); border-radius: 8px; overflow: hidden; transition: border-color .15s; }
+    .explorer-arch details.component[open] { border-color: var(--exp-border-strong); }
+    .explorer-arch summary { list-style: none; cursor: pointer; position: relative; }
+    .explorer-arch summary::-webkit-details-marker { display: none; }
+    .explorer-arch summary::after { content: "+"; color: var(--exp-muted); position: absolute; right: 20px; top: 18px; font: 20px/1 var(--exp-font-mono); }
+    .explorer-arch details[open] > summary::after { content: "−"; color: var(--exp-accent); }
+    .explorer-arch summary:hover { background: var(--exp-hover); }
+    .explorer-arch .component > summary { padding: 20px 44px 20px 20px; }
+    .explorer-arch .component > summary::after { top: 22px; }
+    .explorer-arch .component-label { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+    .explorer-arch .number { color: var(--exp-accent); font: 600 12px var(--exp-font-mono); }
+    .explorer-arch .crate { color: var(--exp-muted); font: 11px var(--exp-font-mono); }
+    .explorer-arch h3 { font-size: 20px; font-weight: 600; line-height: 1.35; letter-spacing: -.3px; margin: 0 0 8px; color: var(--exp-text); }
+    .explorer-arch .description { display: block; color: var(--exp-muted); font-size: 13.5px; line-height: 1.6; }
+    .explorer-arch .child-count { display: block; color: var(--exp-link); font-size: 12px; font-weight: 500; margin-top: 14px; }
+    .explorer-arch .component-body { padding: 0 16px 16px; }
+    .explorer-arch .branch { border-top: 1px solid var(--exp-border-subtle); }
+    .explorer-arch .branch > summary { padding: 14px 36px 14px 6px; font-size: 14px; font-weight: 600; color: var(--exp-text); }
+    .explorer-arch .branch > summary::after { right: 8px; top: 16px; font-size: 16px; }
+    .explorer-arch .branch > summary small { display: block; font-size: 12.5px; color: var(--exp-muted); font-weight: 400; margin-top: 2px; }
+    .explorer-arch .content { padding: 2px 6px 16px; font-size: 13.5px; line-height: 1.65; color: var(--exp-body); }
+    .explorer-arch .content p { margin: 0 0 12px; }
+    .explorer-arch .content p:last-child { margin-bottom: 0; }
+    .explorer-arch .content strong { color: var(--exp-text); font-weight: 600; }
+    .explorer-arch ul, .explorer-arch ol { padding-left: 20px; margin: 10px 0 14px; }
+    .explorer-arch li { padding-left: 3px; margin-bottom: 6px; }
+    .explorer-arch code { background: var(--exp-code-bg); border: 1px solid var(--exp-code-border); border-radius: 4px; padding: 1px 5px; color: var(--exp-text); font: .88em/1.5 var(--exp-font-mono); overflow-wrap: anywhere; }
+    .explorer-arch .source { display: block; border-top: 1px dashed var(--exp-border); margin-top: 14px; padding-top: 10px; font: 11.5px/1.7 var(--exp-font-mono); overflow-wrap: anywhere; }
+    .explorer-arch .source::before { content: "↗ "; color: var(--exp-accent); }
+    .explorer-arch .deeper { border-left: 2px solid var(--exp-border-strong); background: var(--exp-subtle); border-radius: 0 6px 6px 0; margin-top: 12px; }
+    .explorer-arch .deeper > summary { padding: 10px 32px 10px 12px; font-size: 12.5px; font-weight: 600; color: var(--exp-text); }
+    .explorer-arch .deeper > summary::after { font-size: 14px; top: 12px; right: 12px; }
+    .explorer-arch .deeper > div { padding: 0 12px 12px; font-size: 12.5px; }
+    .explorer-arch .callout { border-left: 3px solid var(--exp-accent); background: var(--exp-accent-tint); border-radius: 0 6px 6px 0; padding: 10px 12px; color: var(--exp-callout-text); margin: 12px 0 0; }
+    .explorer-arch .formula { display: block; overflow-x: auto; padding: 12px 14px; background: var(--exp-subtle); border: 1px solid var(--exp-border-subtle); border-radius: 6px; margin: 12px 0; }
+    .explorer-arch dl { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 14px; margin: 12px 0; padding: 10px 12px; background: var(--exp-subtle); border-radius: 6px; }
+    .explorer-arch dt { color: var(--exp-muted); }
+    .explorer-arch dd { margin: 0; color: var(--exp-text); font-weight: 500; text-align: right; }
+    .explorer-arch footer { border-top: 1px solid var(--exp-border-subtle); margin-top: 32px; padding-top: 18px; color: var(--exp-muted); font-size: 12px; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
+    .explorer-arch footer a { color: var(--exp-muted); }
+    .explorer-arch footer a:hover { color: var(--exp-link); }
+    @media (min-width: 1200px) { .explorer-arch .component > summary { min-height: 196px; } }
+    @media (max-width: 996px) {
+      .explorer-arch .layout { grid-template-columns: 210px minmax(0, 1fr); }
+      .explorer-arch aside { padding: 20px 12px; }
+      .explorer-arch .components { grid-template-columns: 1fr; }
+      .explorer-arch .flow { padding: 18px; }
+      .explorer-arch .flow-path { gap: 10px; }
+      .explorer-arch .flow-path a { padding: 10px 12px; }
+    }
+    @media (max-width: 768px) {
+      .explorer-arch .layout { display: block; }
+      .explorer-arch aside { position: static; height: auto; border-right: 0; border-bottom: 1px solid var(--exp-border-subtle); padding: 14px 20px; }
+      .explorer-arch aside:not(:has(.brand)) { display: none; }
+      .explorer-arch aside nav, .explorer-arch aside .nav-group, .explorer-arch .aside-note { display: none; }
+      .explorer-arch main { padding-top: 24px; }
+      .explorer-arch h1 { letter-spacing: -1px; }
+      .explorer-arch .header-line .tag { display: none; }
+      .explorer-arch .flow-path { flex-direction: column; gap: 6px; align-items: stretch; }
+      .explorer-arch .arrow { display: flex; justify-content: center; align-items: center; gap: 8px; }
+      .explorer-arch .arrow b { transform: rotate(90deg); }
+      .explorer-arch .flow-path a { padding: 10px 14px; }
+      .explorer-arch .flow-header small { display: none; }
+    }
+    @media (prefers-reduced-motion: reduce) { .explorer-arch * { transition: none !important; } }
   </style>
+  <!-- standalone:start -->
+  <style data-standalone>
+    html { scroll-behavior: smooth; }
+    body { margin: 0; background: #ffffff; color: #1c1e21; }
+    .explorer-arch .brand { display: flex; align-items: center; gap: 10px; color: var(--exp-text); text-decoration: none; font-size: 18px; font-weight: 700; letter-spacing: -.3px; }
+    .explorer-arch .brand:hover { color: var(--exp-text); text-decoration: none; }
+    .explorer-arch .brand img { width: 28px; height: 28px; border-radius: 6px; }
+    @media (prefers-color-scheme: dark) {
+      body { background: #1b1b1d; color: #e3e3e3; }
+      .explorer-arch {
+        --exp-bg: #1b1b1d;
+        --exp-surface: #242526;
+        --exp-subtle: #1f2023;
+        --exp-hover: rgba(255, 255, 255, 0.05);
+        --exp-border: #444950;
+        --exp-border-subtle: #32353a;
+        --exp-border-strong: #606770;
+        --exp-text: #e3e3e3;
+        --exp-body: #d0d4d9;
+        --exp-muted: #9ea4ac;
+        --exp-accent: #ff8b5e;
+        --exp-accent-tint: rgba(255, 139, 94, 0.13);
+        --exp-green: #6cd4a0;
+        --exp-link: #6ca0f6;
+        --exp-code-bg: rgba(255, 255, 255, 0.1);
+        --exp-code-border: rgba(255, 255, 255, 0.1);
+        --exp-callout-text: #f3c9b6;
+      }
+    }
+    @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+  </style>
+  <!-- standalone:end -->
 </head>
 <body>
+<div class="explorer-arch">
 <div class="layout">
   <aside aria-label="Architecture navigation">
-    <a class="brand" href="#top"><span class="brand-mark" aria-hidden="true">f</span> feuer<span style="color:var(--accent)">.</span></a>
+    <!-- standalone:start -->
+    <a class="brand" href="#top"><img src="horse_logo.svg" alt="">Feuer</a>
+    <!-- standalone:end -->
     <div class="nav-group">
       <div class="eyebrow">System map</div>
       <nav aria-label="Components">
@@ -467,6 +544,8 @@
     <footer><span>Feuer architecture explorer · source snapshot <code>0.1.0</code></span><span><a href="README.md">README</a> &nbsp; / &nbsp; <a href="#top">Back to overview ↑</a></span></footer>
   </main>
 </div>
+</div>
+<!-- standalone:start -->
 <script>
   // Native details provide keyboard-accessible drill-down even without JavaScript.
   const collapse = document.getElementById('collapse');
@@ -496,5 +575,6 @@
   window.addEventListener('hashchange', () => reveal(location.hash));
   if (location.hash) reveal(location.hash);
 </script>
+<!-- standalone:end -->
 </body>
 </html>

@@ -13,7 +13,7 @@ Strong cache, strong performance.
 Feuer was built for object-storage search and analytics workloads such as [Quickwit](https://github.com/quickwit-oss/quickwit), where general-purpose hybrid caches like Foyer did not fit the workload:
 
 - **Cost-aware retention:** Retention is built around modeling the cost for each layer.
-- **Read-prioritized NVMe I/O:** Throttle writes dynamically under read pressure. See the [I/O queue explorer](pathname:///queues.html) for a side-by-side comparison with Foyer.
+- **Read-prioritized NVMe I/O:** Throttle writes dynamically under read pressure. See the [I/O queue explorer](/queues) for a side-by-side comparison with Foyer.
 - **Disk-to-source fall-through:** When the local SSD read queue saturates, Feuer lets the application decide if we should fall-through and refetch from S3 instead.
 
 Memory-only opening works on every supported platform and needs no runtime, otherwise Feuer requires Linux with `io_uring` support and a local NVMe SSD for disk caching.
@@ -33,5 +33,5 @@ Concurrent requests for the same key and callback error type share in-flight dis
 - [Memory and concurrency](memory-and-concurrency.md): aligned buffer reuse, sharded memory storage, and shared concurrent work.
 - [Eviction and admission](eviction.md): cost-aware scoring, admission filters, access history, and tuning.
 - [Observability](observability.md): `mixtrics` metrics, recovery logs, and access-trace capture for replay.
-- [Architecture explorer](pathname:///architecture.html) · [I/O queue explorer](pathname:///queues.html): interactive walkthroughs of the internals.
+- [Architecture explorer](/architecture) · [I/O queue explorer](/queues): interactive walkthroughs of the internals.
 - [API reference](https://docs.rs/feuer) · [crates.io](https://crates.io/crates/feuer) · [Source code](https://github.com/feuer-rs/feuer).
