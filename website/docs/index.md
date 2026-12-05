@@ -6,14 +6,14 @@ sidebar_position: 1
 
 ![Feuer — cost-aware tiered cache](https://raw.githubusercontent.com/feuer-rs/feuer/main/full_logo.svg?v=cfeda6a)
 
-Feuer caches immutable objects in memory and on disk. On a cache miss, it calls your function to fetch or compute the object.
+Strong cache, strong performance.
 
 ## Why Feuer
 
 Feuer was built for object-storage search and analytics workloads such as [Quickwit](https://github.com/quickwit-oss/quickwit), where general-purpose hybrid caches like Foyer did not fit the workload:
 
-- **Cost-aware retention:** Retention is built around attributing cost for each layer.
-- **Read-prioritized NVMe I/O:** Separate read and write `io_uring` rings throttle writes under read pressure. See the [I/O queue explorer](pathname:///queues.html) for a side-by-side comparison with Foyer.
+- **Cost-aware retention:** Retention is built around modeling the cost for each layer.
+- **Read-prioritized NVMe I/O:** Throttle writes dynamically under read pressure. See the [I/O queue explorer](pathname:///queues.html) for a side-by-side comparison with Foyer.
 - **Disk-to-source fall-through:** When the local SSD read queue saturates, Feuer lets the application decide if we should fall-through and refetch from S3 instead.
 
 Memory-only opening works on every supported platform and needs no runtime, otherwise Feuer requires Linux with `io_uring` support and a local NVMe SSD for disk caching.
