@@ -1,3 +1,5 @@
+import { themes as prismThemes } from 'prism-react-renderer';
+
 export default {
   title: 'Feuer',
   tagline: 'Cost-aware caching in memory and on disk',
@@ -14,9 +16,16 @@ export default {
         editUrl: 'https://github.com/feuer-rs/feuer/edit/main/website/',
       },
       blog: false,
+      theme: {
+        customCss: './src/css/custom.css',
+      },
     }],
   ],
   themeConfig: {
+    colorMode: {
+      defaultMode: 'dark',
+      respectPrefersColorScheme: false,
+    },
     navbar: {
       title: 'Feuer',
       logo: {
@@ -24,7 +33,7 @@ export default {
         src: 'https://raw.githubusercontent.com/feuer-rs/feuer/main/horse_logo.svg',
       },
       items: [
-        { to: '/', label: 'Guide', position: 'left', activeBaseRegex: '^/(?!architecture|queues)' },
+        { to: '/', label: 'Introduction', position: 'left', activeBaseRegex: '^/$' },
         { to: '/architecture', label: 'Architecture', position: 'left' },
         { to: '/queues', label: 'I/O Queues', position: 'left' },
         { href: 'https://docs.rs/feuer', label: 'API', position: 'right' },
@@ -32,6 +41,8 @@ export default {
       ],
     },
     prism: {
+      theme: prismThemes.github,
+      darkTheme: prismThemes.nightOwl,
       additionalLanguages: ['rust', 'toml'],
     },
   },

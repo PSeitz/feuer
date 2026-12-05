@@ -1,0 +1,41 @@
+:root {
+  --ifm-color-primary: #c8431f;
+  --ifm-color-primary-dark: #b43c1c;
+  --ifm-color-primary-darker: #aa391a;
+  --ifm-color-primary-darkest: #8c2f16;
+  --ifm-color-primary-light: #dc4a22;
+  --ifm-color-primary-lighter: #df542e;
+  --ifm-color-primary-lightest: #e56f4e;
+  --ifm-color-primary-contrast-background: #fdf2ee;
+  --ifm-background-color: #ffffff;
+  --ifm-background-surface-color: #f5f6fa;
+  --ifm-navbar-background-color: #ffffff;
+  --ifm-toc-border-color: #e4e7ee;
+  --ifm-color-emphasis-100: #f5f6fa;
+  --ifm-color-emphasis-200: #e5e8f0;
+  --ifm-color-emphasis-300: #cfd5e2;
+}
+
+html[data-theme='dark'] {
+  --ifm-color-primary: #f66d2e;
+  --ifm-color-primary-dark: #f45a14;
+  --ifm-color-primary-darker: #ea510b;
+  --ifm-color-primary-darkest: #c14309;
+  --ifm-color-primary-light: #f88049;
+  --ifm-color-primary-lighter: #f98a57;
+  --ifm-color-primary-lightest: #fba881;
+  --ifm-color-primary-contrast-background: rgba(246, 109, 46, 0.15);
+  --ifm-background-color: #0e101a;
+  --ifm-background-surface-color: #171a29;
+  --ifm-navbar-background-color: #131624;
+  --ifm-font-color-base: #eceef5;
+  --ifm-heading-color: #fff5e8;
+  --ifm-toc-border-color: #262a3d;
+  --ifm-color-emphasis-100: #171a29;
+  --ifm-color-emphasis-200: #262a3d;
+  --ifm-color-emphasis-300: #383e59;
+}
+
+html[data-theme='dark'] .navbar {
+  border-bottom: 1px solid #262a3d;
+}

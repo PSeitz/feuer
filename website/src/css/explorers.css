@@ -1,6 +1,6 @@
 .explorer-arch,
 .explorer-queues {
-  --exp-surface: var(--ifm-background-surface-color);
+  --exp-surface: #ffffff;
   --exp-subtle: var(--ifm-color-emphasis-100);
   --exp-hover: var(--ifm-hover-overlay);
   --exp-border: var(--ifm-color-emphasis-200);
@@ -10,8 +10,10 @@
   --exp-muted: var(--ifm-color-emphasis-700);
   --exp-accent: var(--ifm-color-primary);
   --exp-accent-tint: var(--ifm-color-primary-contrast-background);
-  --exp-orange: #c94922;
-  --exp-orange-tint: #fdf2ee;
+  --exp-orange: var(--ifm-color-primary);
+  --exp-orange-tint: var(--ifm-color-primary-contrast-background);
+  --exp-foyer: #3578e5;
+  --exp-foyer-tint: #ebf2fc;
   --exp-code-bg: var(--ifm-code-background);
   --exp-code-border: rgba(0, 0, 0, 0.08);
   --exp-font-mono: var(--ifm-font-family-monospace);
@@ -21,13 +23,16 @@
 
 html[data-theme='dark'] .explorer-arch,
 html[data-theme='dark'] .explorer-queues {
-  --exp-subtle: #1f2023;
-  --exp-border: #383b40;
-  --exp-border-strong: #525860;
-  --exp-muted: #9ea4ac;
-  --exp-accent-tint: rgba(83, 140, 233, 0.14);
-  --exp-orange: #ff8b5e;
-  --exp-orange-tint: rgba(255, 139, 94, 0.13);
+  --exp-surface: #171a29;
+  --exp-subtle: #131624;
+  --exp-border: #262a3d;
+  --exp-border-strong: #3b415e;
+  --exp-muted: #a1a9c2;
+  --exp-accent-tint: rgba(246, 109, 46, 0.15);
+  --exp-orange: #ffaa45;
+  --exp-orange-tint: rgba(255, 170, 69, 0.14);
+  --exp-foyer: #5da2ec;
+  --exp-foyer-tint: rgba(93, 162, 236, 0.14);
   --exp-code-border: rgba(255, 255, 255, 0.1);
 }
 
@@ -486,8 +491,8 @@ html[data-theme='dark'] .explorer-queues {
 }
 
 .explorer-queues .system.foyer {
-  --accent: var(--exp-accent);
-  --tint: var(--exp-accent-tint);
+  --accent: var(--exp-foyer);
+  --tint: var(--exp-foyer-tint);
 }
 
 .explorer-queues .system > summary {
