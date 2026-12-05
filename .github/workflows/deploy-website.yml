@@ -1,0 +1,38 @@
+name: Deploy website
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'website/**'
+      - 'architecture.html'
+      - 'queues.html'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: deploy-website
+  cancel-in-progress: false
+
+jobs:
+  dispatch:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Create GitHub App token
+        id: app-token
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ vars.WEBSITE_DEPLOY_APP_CLIENT_ID }}
+          private-key: ${{ secrets.WEBSITE_DEPLOY_APP_PRIVATE_KEY }}
+          owner: feuer-rs
+          repositories: feuer-rs.github.io
+          permission-actions: write
+      - name: Trigger website deployment
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+        run: |
+          gh api \
+            --method POST \
+            /repos/feuer-rs/feuer-rs.github.io/actions/workflows/deploy.yml/dispatches \
+            -f ref=main

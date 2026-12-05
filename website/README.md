@@ -13,6 +13,9 @@ npm start
 
 Run `npm run build` to check the production build and internal links.
 
-To publish, run the **Deploy website** workflow in the website repository.
-It checks out `feuer-rs/feuer` at `main`, builds this directory, and deploys to
-https://feuer-rs.github.io/. Source changes do not publish automatically.
+Pushes to `main` that change `website/`, `architecture.html`, or `queues.html`
+trigger `.github/workflows/deploy-website.yml`, which dispatches the
+**Deploy website** workflow in `feuer-rs/feuer-rs.github.io`. That workflow
+checks out `feuer-rs/feuer` at `main`, builds this directory, and deploys to
+https://feuer-rs.github.io/. You can also trigger deployment manually from
+either repository's Actions tab.
